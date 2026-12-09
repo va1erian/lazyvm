@@ -5,6 +5,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executor;
 import java.util.function.BiConsumer;
+import lazy.internal.Homes;
 import lazy.internal.Reactor;
 import lazy.msg.MessengerException;
 import lazy.msg.Registration;
@@ -55,7 +56,10 @@ public final class Server {
         } catch (Wire.Failure f) {
             throw new UncheckedIOException(new MessengerException(name, f.errno, f.getMessage(), "", null, null));
         }
-        return new Served(name, token, Reactor.hold());
+        Served served = new Served(name, token, Reactor.hold());
+        // A name served from the UI thread goes when Ui.run returns, as its subscriptions do.
+        Homes.adopt(served.closer);
+        return served;
     }
 
     /** Wraps a method's value as the reply {@code write} encodes; one that does not encode is EIO. */
@@ -103,6 +107,9 @@ public final class Server {
         private final String name;
         private final Object token;
         private final Runnable release;
+        /** What its home runs when Ui.run returns; the same as {@link #close}. */
+        final Runnable closer = this::close;
+        private boolean closed;
 
         Served(String name, Object token, Runnable release) {
             this.name = name;
@@ -117,7 +124,12 @@ public final class Server {
 
         @Override
         public void close() {
+            synchronized (this) {
+                if (closed) return;
+                closed = true;
+            }
             Broker.get().unregister(token);
+            Homes.release(closer);
             release.run();
         }
     }
