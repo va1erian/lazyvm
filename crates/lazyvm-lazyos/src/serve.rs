@@ -8,10 +8,11 @@
 use std::collections::HashMap;
 
 use lazyos_sys::msg::{self, parcel};
-use libmessenger::Parcel;
+use libmessenger::{Parcel, ParcelView};
 use libmessenger::errno::{EAGAIN, EEXIST, EINTR, EMSGSIZE, ENOSPC, EPIPE, ETIMEDOUT};
-use platform::messenger::{Answer, Incoming};
+use platform::messenger::{Answer, Incoming, ObjectKind};
 
+use crate::channels::Channels;
 use crate::messenger::errno;
 
 /// One served name, by its receiving endpoint.
@@ -27,6 +28,28 @@ pub struct Served {
     names: HashMap<u64, Name>,
     /// Received calls not answered yet: the reply's header, and the endpoint.
     open: HashMap<u64, (u64, u32, u64)>,
+}
+
+/// What Java sees of the objects a request brought, in its object list's
+/// order: each channel end goes to `channels` for Java to claim, and each
+/// buffer is let go, since `lazy.msg` maps none on LazyOS.
+fn objects(bytes: &[u8], delivered: &[u64], channels: &mut Channels) -> Vec<(ObjectKind, u64)> {
+    let kinds = ParcelView::parse(bytes).map(|view| view.objects().map(|o| o.kind()).collect::<Vec<_>>());
+    let kinds = kinds.unwrap_or_default();
+    delivered
+        .iter()
+        .zip(kinds.iter().chain(std::iter::repeat(&libmessenger::ObjectKind::Buffer)))
+        .map(|(&handle, kind)| match kind {
+            libmessenger::ObjectKind::Channel => {
+                channels.adopt(handle);
+                (ObjectKind::Channel, handle)
+            }
+            libmessenger::ObjectKind::Buffer => {
+                let _ = msg::buffer_close(handle);
+                (ObjectKind::Buffer, 0)
+            }
+        })
+        .collect()
 }
 
 /// A failure `Answer` for the positive errno `code`.
@@ -99,10 +122,16 @@ impl Served {
     }
 
     /// Hands the waiting receive of each of `endpoints` the request queued
-    /// for it, if any. A transient failure (nothing queued, an interrupted
-    /// syscall, a message too large that the kernel dropped) waits for the
-    /// next request.
-    pub fn take(&mut self, endpoints: &[u64], buf: &mut [u8], done: &mut Vec<(u64, Answer)>) {
+    /// for it, if any; the channel ends it brought go to `channels`. A
+    /// transient failure (nothing queued, an interrupted syscall, a message
+    /// too large that the kernel dropped) waits for the next request.
+    pub fn take(
+        &mut self,
+        endpoints: &[u64],
+        buf: &mut [u8],
+        channels: &mut Channels,
+        done: &mut Vec<(u64, Answer)>,
+    ) {
         for &endpoint in endpoints {
             let Some(id) = self.names.get(&endpoint).and_then(|n| n.receive) else {
                 continue;
@@ -111,16 +140,16 @@ impl Served {
                 Err(code) if [ETIMEDOUT, EMSGSIZE, EAGAIN, EINTR].contains(&-code) => continue,
                 Err(code) => failed(-code, true),
                 Ok((result, origin)) => {
-                    // Objects are not carried yet (S10-03): what came with a request is let go.
-                    for &handle in result.delivered() {
-                        let _ = msg::release(handle);
-                    }
-                    let Some(request) =
-                        self.request(endpoint, result.value, &buf[..result.bytes as usize])
-                    else {
+                    let bytes = &buf[..result.bytes as usize];
+                    let delivered = result.delivered();
+                    let Some(mut request) = self.request(endpoint, result.value, bytes) else {
+                        for &handle in delivered {
+                            let _ = msg::release(handle);
+                        }
                         continue;
                     };
-                    let caller = [
+                    request.objects = objects(bytes, delivered, channels);
+                    request.caller = [
                         u64::from(origin.uid),
                         u64::from(origin.gid),
                         u64::from(origin.caps),
@@ -128,7 +157,7 @@ impl Served {
                         origin.session,
                         result.aux,
                     ];
-                    Answer::Reply(Incoming { caller, ..request }.encode())
+                    Answer::Reply(request.encode())
                 }
             };
             if let Some(name) = self.names.get_mut(&endpoint) {
@@ -156,6 +185,7 @@ impl Served {
             interface,
             method,
             caller: [0; 6],
+            objects: Vec::new(),
             body: parcel.body,
         })
     }

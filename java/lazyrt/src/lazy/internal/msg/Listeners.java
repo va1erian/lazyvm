@@ -44,10 +44,34 @@ public final class Listeners {
         return end;
     }
 
-    /** The endpoint behind a decoded channel object. */
+    /** The endpoint behind a decoded channel object, which the decoder now owns. */
     public static Endpoint endpoint(Object raw) {
+        if (raw instanceof Claimable) ((Claimable) raw).claim();
         if (raw instanceof Endpoint) return (Endpoint) raw;
         throw Wire.malformed("not a channel end: " + raw);
+    }
+
+    /**
+     * A channel end a transport brought with a request. One no decoder claims is closed once the
+     * request was dispatched, so a service that ignores it cannot leak it.
+     */
+    interface Claimable {
+        void claim();
+    }
+
+    /** Whether {@code end} is a listener's end that {@link #local} made in this process. */
+    static boolean isLocal(Object end) {
+        return end instanceof Local;
+    }
+
+    /** The end a forwarded remote listener stands for; {@code end} itself otherwise. */
+    static Object unwrap(Object end) {
+        return end instanceof Forwarded ? ((Forwarded) end).end : end;
+    }
+
+    /** Runs an event a transport received for the local end {@code end} on its listener's home. */
+    static void receive(Object end, int method, byte[] body) {
+        ((Local) end).receive(method, body);
     }
 
     /** Closes {@code end} if {@link #local} made it here; a forwarded remote end is left alone. */
@@ -94,11 +118,23 @@ public final class Listeners {
 
         @Override
         public void send(long headerId, int method, WireWriter body) {
+            run(method, body.toBytes(), body.objects());
+        }
+
+        /** An event that came over a transport's channel, with no objects. */
+        void receive(int method, byte[] body) {
+            run(method, body, java.util.Collections.emptyList());
+        }
+
+        private void run(int method, byte[] bytes, List<Object> objects) {
             if (closed.isDone()) return;
-            byte[] bytes = body.toBytes();
-            List<Object> objects = body.objects();
             home.execute(() -> {
-                if (!closed.isDone()) deliver.deliver(listener, method, new WireReader(bytes, objects));
+                if (closed.isDone()) return;
+                try {
+                    deliver.deliver(listener, method, new WireReader(bytes, objects));
+                } catch (Wire.Failure f) {
+                    System.err.println("lazy.msg: an event does not read: " + f.getMessage());
+                }
             });
         }
 

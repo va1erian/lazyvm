@@ -93,6 +93,7 @@ public final class Server {
             stage = failed;
         } finally {
             Calls.leave();
+            in.releaseUnclaimed();
         }
         stage.whenComplete((w, t) -> {
             if (in.oneway) {

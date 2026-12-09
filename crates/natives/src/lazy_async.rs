@@ -66,9 +66,36 @@ pub fn register(vm: &mut Vm) {
     vm.register_native(
         REACTOR,
         "msgCall0",
-        "(JLjava/lang/String;JI[BZJ)V",
+        "(JLjava/lang/String;JI[BZJ[J)V",
         msg_call0,
     );
+    vm.register_native(REACTOR, "msgPair0", "()J", |vm, _| {
+        let made = vm.blocking(messenger::pair);
+        Ok(Some(Value::Long(handle_or_errno(made.map_err(io_failure)?))))
+    });
+    vm.register_native(REACTOR, "msgListen0", "(JJ)V", |_, a| {
+        let r = Request::Listen {
+            id: id(a, 0)?,
+            channel: id(a, 1)?,
+        };
+        messenger::request(r).map_err(io_failure)?;
+        ret_void()
+    });
+    vm.register_native(REACTOR, "msgEmit0", "(JJJI[B)V", |vm, a| {
+        let r = Request::Emit {
+            id: id(a, 0)?,
+            channel: id(a, 1)?,
+            interface: long(a, 2)? as u64,
+            method: int(a, 3)? as u32,
+            body: bytes_arg(vm, a, 4)?,
+        };
+        messenger::request(r).map_err(io_failure)?;
+        ret_void()
+    });
+    vm.register_native(REACTOR, "msgClose0", "(J)V", |_, a| {
+        messenger::request(Request::Close { channel: id(a, 0)? }).map_err(io_failure)?;
+        ret_void()
+    });
     vm.register_native(
         REACTOR,
         "msgServe0",
@@ -156,8 +183,8 @@ fn write0(vm: &mut Vm, args: &[Value]) -> VmResult<Option<Value>> {
     ret_void()
 }
 
-/// `(id, service, interface, method, body, oneway, deadlineMillis)`: one Messenger call
-/// (`platform::messenger`); its answer comes back as the operation's bytes.
+/// `(id, service, interface, method, body, oneway, deadlineMillis, channels)`: one Messenger
+/// call (`platform::messenger`); its answer comes back as the operation's bytes.
 fn msg_call0(vm: &mut Vm, args: &[Value]) -> VmResult<Option<Value>> {
     let call = Call {
         id: id(args, 0)?,
@@ -167,6 +194,7 @@ fn msg_call0(vm: &mut Vm, args: &[Value]) -> VmResult<Option<Value>> {
         body: bytes_arg(vm, args, 4)?,
         oneway: int(args, 5)? != 0,
         deadline_ms: u64::try_from(long(args, 6)?).unwrap_or(0),
+        objects: longs_arg(vm, args, 7)?,
     };
     messenger::request(Request::Call(call)).map_err(io_failure)?;
     ret_void()
@@ -200,6 +228,14 @@ fn handle_or_errno(answer: Result<u64, i32>) -> i64 {
         Ok(handle) => handle as i64,
         Err(errno) => -i64::from(errno),
     }
+}
+
+/// A copy of the `long[]` argument `i`, as unsigned handles.
+fn longs_arg(vm: &Vm, args: &[Value], i: usize) -> VmResult<Vec<u64>> {
+    let Array::Long(longs) = vm.heap.array(obj(args, i)?)? else {
+        return Err(VmError::Internal("a long[] argument was expected".into()));
+    };
+    Ok(longs.iter().map(|&l| l as u64).collect())
 }
 
 /// A copy of the `byte[]` argument `i`, so the caller may reuse its array.

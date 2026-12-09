@@ -4,7 +4,8 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
-import java.util.Collections;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.concurrent.CompletionStage;
@@ -17,8 +18,8 @@ import lazy.msg.Caller;
  * The broker on LazyOS (docs/msg.md section 7): calls go to the reactor thread, which owns every
  * Messenger handle and begins, waits for and cancels each call through {@code
  * crates/lazyvm-lazyos}, serves names there, one request asked for at a time, and follows
- * topics through LazyOS's broker, one event asked for at a time. Channel objects (S10-03) are not
- * built here yet and fail with ENOSYS rather than pretend.
+ * topics through LazyOS's broker, one event asked for at a time. Channel objects are {@link
+ * NativeChannels}'.
  */
 final class NativeBroker implements Broker {
     static final NativeBroker INSTANCE = new NativeBroker();
@@ -32,12 +33,15 @@ final class NativeBroker implements Broker {
 
     @Override
     public void call(Outgoing call) {
-        if (!call.objects.isEmpty()) {
-            call.fail(Errno.ENOSYS, false);
+        long[] channels;
+        try {
+            channels = NativeChannels.handles(call.objects);
+        } catch (Wire.Failure f) {
+            call.fail(f.errno, false);
             return;
         }
         CompletionStage<byte[]> stage = Reactor.call(call.service, call.headerId, call.method, call.body, call.oneway,
-                call.deadlineMillis);
+                call.deadlineMillis, channels);
         boolean early;
         synchronized (this) {
             early = withdrawn.remove(call) != null;
@@ -56,14 +60,20 @@ final class NativeBroker implements Broker {
         });
     }
 
-    /** Reads the reactor's answer: {@code 0} and the body, or {@code 1}, the errno and delivered. */
+    /**
+     * Reads the reactor's answer: {@code 0} and the body, or {@code 1}, the errno and delivered.
+     * Either a reply or a delivered failure means the request was queued, so its ends moved.
+     */
     private static void settle(Outgoing call, byte[] answer) {
         if (answer.length >= 1 && answer[0] == 0) {
+            NativeChannels.moved(call.objects);
             byte[] body = new byte[answer.length - 1];
             System.arraycopy(answer, 1, body, 0, body.length);
             call.answer(body);
         } else {
-            call.fail(errno(answer), answer.length == 6 && answer[0] == 1 && answer[5] != 0);
+            boolean delivered = answer.length == 6 && answer[0] == 1 && answer[5] != 0;
+            if (delivered) NativeChannels.moved(call.objects);
+            call.fail(errno(answer), delivered);
         }
     }
 
@@ -127,10 +137,23 @@ final class NativeBroker implements Broker {
         long txn = in.getLong(), iface = in.getLong();
         Caller caller = new Caller(in.getLong(), in.getLong(), in.getLong(), in.getLong(), in.getLong(), in.getLong());
         int method = in.getInt();
+        List<Object> objects = new ArrayList<>();
+        for (int n = in.get() & 0xff; n > 0; n--) {
+            byte kind = in.get();
+            long handle = in.getLong();
+            objects.add(kind == 1 ? new NativeChannels.Received(handle) : NativeChannels.NO_BUFFER);
+        }
         byte[] body = new byte[in.remaining()];
         in.get(body);
         AtomicBoolean replied = new AtomicBoolean();
-        return new Incoming(iface, method, body, Collections.emptyList(), caller, txn == 0) {
+        return new Incoming(iface, method, body, objects, caller, txn == 0) {
+            @Override
+            public void releaseUnclaimed() {
+                for (Object o : objects) {
+                    if (o instanceof NativeChannels.Received) ((NativeChannels.Received) o).releaseUnclaimed();
+                }
+            }
+
             @Override
             public void reply(byte[] reply) {
                 if (oneway || !replied.compareAndSet(false, true)) return;

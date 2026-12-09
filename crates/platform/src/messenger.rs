@@ -72,6 +72,65 @@ pub enum Request {
         payload: Vec<u8>,
         retained: bool,
     },
+    /// Makes a channel pair for a listener a call carries (docs/msg.md
+    /// section 5): the end this process keeps, or the errno, goes straight
+    /// back to the caller, as for [`Request::Serve`]. The other end moves
+    /// with the first call that names the kept one in [`Call::objects`].
+    Pair {
+        done: mpsc::Sender<Result<u64, i32>>,
+    },
+    /// Waits on `channel`: the next event on a kept end, as
+    /// [`ChannelEvent::encode`] writes it, or, on an end a request brought,
+    /// nothing until the peer goes away. Either way a hang-up fails it.
+    Listen {
+        id: u64,
+        channel: u64,
+    },
+    /// Sends one event on a received end; answers with an empty reply once
+    /// it is queued.
+    Emit {
+        id: u64,
+        channel: u64,
+        interface: u64,
+        method: u32,
+        body: Vec<u8>,
+    },
+    /// Closes `channel`; its waiting [`Request::Listen`] fails.
+    Close {
+        channel: u64,
+    },
+}
+
+/// One event a kept channel end received.
+#[derive(Debug, PartialEq)]
+pub struct ChannelEvent {
+    pub interface: u64,
+    pub method: u32,
+    pub body: Vec<u8>,
+}
+
+impl ChannelEvent {
+    /// `interface` (little-endian 64-bit), `method` (32-bit), then the body:
+    /// what `NativeBroker` reads.
+    pub fn encode(self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(12 + self.body.len());
+        out.extend(self.interface.to_le_bytes());
+        out.extend(self.method.to_le_bytes());
+        out.extend(self.body);
+        out
+    }
+}
+
+/// The kind of an object a request brought, as [`Incoming::objects`] tags it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[repr(u8)]
+pub enum ObjectKind {
+    /// A channel end, now this process's: [`Request::Listen`],
+    /// [`Request::Emit`] and [`Request::Close`] take its handle.
+    Channel = 1,
+    /// A shared buffer, which `lazy.msg` does not map on LazyOS: the
+    /// transport let it go, and the handle is 0.
+    Buffer = 2,
 }
 
 /// One topic event, its payload as the publisher's codec wrote it.
@@ -109,26 +168,35 @@ pub struct Incoming {
     pub method: u32,
     /// uid, gid, caps, label, session and sender.
     pub caller: [u64; 6],
+    /// The objects it brought, in its object list's order.
+    pub objects: Vec<(ObjectKind, u64)>,
     pub body: Vec<u8>,
 }
 
 impl Incoming {
     /// `txn`, `interface`, the six credential words (little-endian 64-bit),
-    /// `method` (32-bit), then the body: what `NativeBroker` reads.
+    /// `method` (32-bit), the object count (one byte) and each object's kind
+    /// (one byte) and handle (64-bit), then the body: what `NativeBroker` reads.
     pub fn encode(self) -> Vec<u8> {
-        let mut out = Vec::with_capacity(68 + self.body.len());
+        let mut out = Vec::with_capacity(69 + 9 * self.objects.len() + self.body.len());
         for word in [self.txn, self.interface].iter().chain(&self.caller) {
             out.extend(word.to_le_bytes());
         }
         out.extend(self.method.to_le_bytes());
+        // A parcel carries at most eight objects, so the count fits a byte.
+        out.push(self.objects.len() as u8);
+        for (kind, handle) in self.objects {
+            out.push(kind as u8);
+            out.extend(handle.to_le_bytes());
+        }
         out.extend(self.body);
         out
     }
 }
 
 /// A call on its way to a served name: the registry name, the request
-/// header's interface id and method, and the encoded body (docs/msg.md
-/// section 3). Objects (channels, buffers) are not carried yet (S10-03).
+/// header's interface id and method, the encoded body (docs/msg.md
+/// section 3) and the channel ends it moves.
 #[derive(Debug, PartialEq)]
 pub struct Call {
     pub id: u64,
@@ -136,6 +204,10 @@ pub struct Call {
     pub interface: u64,
     pub method: u32,
     pub body: Vec<u8>,
+    /// The channels the body's object fields name, in order: an end kept
+    /// from a [`Request::Pair`] (its other end moves) or one a request
+    /// brought (it moves itself). Buffers are not carried.
+    pub objects: Vec<u64>,
     pub oneway: bool,
     /// The call's bound in milliseconds, 0 for none. `lazy.msg` times the
     /// call out itself; the transport may give the kernel a later bound so a
@@ -228,6 +300,11 @@ pub fn subscribe(filter: String) -> std::io::Result<Result<u64, i32>> {
     ask(|done| Request::Subscribe { filter, done })
 }
 
+/// Makes a channel pair (see [`Request::Pair`]): the kept end's handle.
+pub fn pair() -> std::io::Result<Result<u64, i32>> {
+    ask(|done| Request::Pair { done })
+}
+
 /// Queues the request `make` builds around its answer channel, and waits for
 /// the reactor thread's answer.
 fn ask(
@@ -262,13 +339,17 @@ pub(crate) fn begin(msg: &mut Option<Box<dyn Transport>>, r: Request) {
             R::Call(Call { id, .. })
             | R::Receive { id, .. }
             | R::Next { id, .. }
-            | R::Publish { id, .. } => id,
-            R::Serve { done, .. } | R::Subscribe { done, .. } => {
+            | R::Publish { id, .. }
+            | R::Listen { id, .. }
+            | R::Emit { id, .. } => id,
+            R::Serve { done, .. } | R::Subscribe { done, .. } | R::Pair { done } => {
                 // A caller that stopped waiting needs no answer.
                 let _ = done.send(Err(ENOSYS));
                 return;
             }
-            R::Reply { .. } | R::Unserve { .. } | R::Unsubscribe { .. } => return,
+            R::Reply { .. } | R::Unserve { .. } | R::Unsubscribe { .. } | R::Close { .. } => {
+                return;
+            }
         };
         let refused = Answer::Failed {
             errno: ENOSYS,
@@ -323,15 +404,34 @@ mod tests {
             interface: 2,
             method: 3,
             caller: [4, 5, 6, 7, 8, 9],
+            objects: vec![(ObjectKind::Channel, 0x11), (ObjectKind::Buffer, 0)],
             body: vec![0xab],
         };
         let bytes = incoming.encode();
-        assert_eq!(bytes.len(), 8 * 8 + 4 + 1);
+        assert_eq!(bytes.len(), 8 * 8 + 4 + 1 + 2 * 9 + 1);
         assert_eq!(bytes[0], 1);
         assert_eq!(bytes[8], 2);
         assert_eq!(bytes[16], 4);
         assert_eq!(bytes[56], 9);
-        assert_eq!(&bytes[64..], [3, 0, 0, 0, 0xab]);
+        assert_eq!(&bytes[64..69], [3, 0, 0, 0, 2]);
+        assert_eq!(bytes[69], 1);
+        assert_eq!(&bytes[70..78], 0x11u64.to_le_bytes());
+        assert_eq!(bytes[78], 2);
+        assert_eq!(&bytes[79..87], [0; 8]);
+        assert_eq!(&bytes[87..], [0xab]);
+    }
+
+    #[test]
+    fn a_channel_event_encodes_its_header_then_its_body() {
+        let event = ChannelEvent {
+            interface: 7,
+            method: 9,
+            body: vec![1, 2],
+        };
+        let bytes = event.encode();
+        assert_eq!(&bytes[..8], 7u64.to_le_bytes());
+        assert_eq!(&bytes[8..12], 9u32.to_le_bytes());
+        assert_eq!(&bytes[12..], [1, 2]);
     }
 
     #[test]
