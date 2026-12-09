@@ -16,7 +16,10 @@ Optional header lines in the source, before `package`:
                             `lazyos-net` only under `lazyos_test.py --net`;
                             `ui` runs on `lazyvm-ui` (lazy.ui, docs/ui.md);
                             `msg` runs on LazyOS's `lazyvm-ui` (Messenger, docs/msg.md),
-                            inside LazyOS only under `lazyos_test.py --msg`
+                            inside LazyOS only under `lazyos_test.py --msg`;
+                            `lazyos-msg` the same, but never outside LazyOS
+    // BESIDE: serve        inside LazyOS, the class is first started in the background with
+                            these arguments, its output judged against `<Name>.beside.out`
 """
 
 from __future__ import annotations
@@ -31,7 +34,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 # The `NEEDS:` of the tests that run on lazyvm-ui, which links xui and, on LazyOS, Messenger.
-UI_NEEDS = ("ui", "msg")
+UI_NEEDS = ("ui", "msg", "lazyos-msg")
 import javac  # noqa: E402
 import lazyrt  # noqa: E402
 from common import DIST, EXE, LAZYRT_CLASSES, MSG_GEN, ROOT, TESTS_CLASSES, TESTS_SRC, die, java_sources  # noqa: E402
@@ -51,10 +54,16 @@ class Test:
     timeout: int = DEFAULT_TIMEOUT
     needs: str = ""
     modern_oracle: bool = False
+    #: The arguments of the same class started beside it, or None (`BESIDE:`).
+    beside: list[str] | None = None
 
     @property
     def golden(self) -> Path:
         return self.source.with_suffix(".out")
+
+    @property
+    def beside_golden(self) -> Path:
+        return self.source.with_suffix(".beside.out")
 
     @property
     def name(self) -> str:
@@ -85,6 +94,8 @@ def parse_test(source: Path) -> Test:
             test.modern_oracle = True
         elif key == "NEEDS":
             test.needs = value.strip()
+        elif key == "BESIDE":
+            test.beside = value.split()
         elif key == "TIMEOUT":
             if not value.strip().isdigit():
                 die(f"{source}: TIMEOUT must be whole seconds, got {value.strip()!r}")

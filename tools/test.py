@@ -46,7 +46,7 @@ def main() -> None:
     parser.add_argument("--jar", action="store_true",
                         help="run from tests.jar with lazyrt.jar as the boot path (S3-02)")
     args = parser.parse_args()
-    tests = [t for t in testlib.discover(args.filter) if t.needs != "lazyos-net"
+    tests = [t for t in testlib.discover(args.filter) if t.needs not in ("lazyos-net", "lazyos-msg")
              and (t.needs != "windows" or sys.platform == "win32")]
     if not args.no_build:
         testlib.build(tests)

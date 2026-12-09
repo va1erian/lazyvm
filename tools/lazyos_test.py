@@ -9,7 +9,9 @@ against the same goldens as `tools/test.py`.
     python tools/lazyos_test.py --lazyos <LazyOS checkout> [--filter s1 lang] [--no-build]
 
 `--net` runs only the tests marked `NEEDS: net` or `lazyos-net`; `--msg` only those marked
-`NEEDS: msg`, on the `lazyvm-ui` of `crates/lazyvm-lazyos`, which carries LazyOS's Messenger.
+`NEEDS: msg` or `lazyos-msg`, on the `lazyvm-ui` of `crates/lazyvm-lazyos`, which carries
+LazyOS's Messenger. A test with `BESIDE:` has the same class started first in the background
+(a trailing `&`, LazyOS's `tools/lazyvm/run.py`), so two processes run at once.
 
 The checkout comes from `--lazyos` or `LAZYOS_DIR`.
 """
@@ -71,6 +73,18 @@ def command(test: testlib.Test, extra: list[str]) -> str:
     return command_line(test.main_class, test.args, extra + test.vm_args, exe)
 
 
+def runs(tests: list[testlib.Test], extra: list[str]) -> list[tuple[str, str, Path]]:
+    """Each command line with its name and golden: a `BESIDE:` run comes before its test."""
+    lines = []
+    for test in tests:
+        if test.beside is not None:
+            exe = "lazyvm-ui" if test.needs in testlib.UI_NEEDS else "lazyvm"
+            beside = command_line(test.main_class, test.beside, extra + test.vm_args, exe)
+            lines.append((beside + " &", f"{test.name} (beside)", test.beside_golden))
+        lines.append((command(test, extra), test.name, test.golden))
+    return lines
+
+
 def run_commands(lazyos: Path, lines: list[str], timeout: int, no_build: bool, work: Path = WORK,
                  net: bool = False) -> Path:
     """Boot LazyOS once over `lines` (staged by `stage`); the directory holding N.stdout, N.stderr
@@ -120,7 +134,7 @@ def main() -> None:
     args = parser.parse_args()
     if args.lazyos is None or not (args.lazyos / "tools" / "lazyvm" / "run.py").is_file():
         die("pass --lazyos <LazyOS checkout with tools/lazyvm/run.py> or set LAZYOS_DIR")
-    wanted = ("net", "lazyos-net") if args.net else ("msg",) if args.msg else ("", "ui")
+    wanted = ("net", "lazyos-net") if args.net else ("msg", "lazyos-msg") if args.msg else ("", "ui")
     tests = [t for t in testlib.discover(args.filter) if t.golden.is_file() and t.needs in wanted]
     if not args.no_build:
         testlib.build(tests)
@@ -130,19 +144,20 @@ def main() -> None:
             ui = build_musl("launcher-ui") if any(t.needs == "ui" for t in tests) else None
         stage(build_musl(), ui_exe=ui)
     jit = ["-Xjit:all"] if args.jit_all else []
-    out = run_commands(args.lazyos, [command(t, jit) for t in tests], args.timeout, args.no_build,
+    lines = runs(tests, jit)
+    out = run_commands(args.lazyos, [line for line, _, _ in lines], args.timeout, args.no_build,
                        net=args.net)
     failed = 0
-    for n, test in enumerate(tests, start=1):
+    for n, (_, name, golden) in enumerate(lines, start=1):
         actual = read_result(out, n)
-        expected = test.golden.read_text(encoding="utf-8")
+        expected = golden.read_text(encoding="utf-8")
         ok = actual == expected
-        print(f"{'PASS' if ok else 'FAIL'} {test.name}")
+        print(f"{'PASS' if ok else 'FAIL'} {name}")
         if not ok:
             failed += 1
             print("".join(difflib.unified_diff(expected.splitlines(True), actual.splitlines(True),
                                                "golden", "lazyos")), end="")
-    print(f"{len(tests) - failed}/{len(tests)} passed inside LazyOS")
+    print(f"{len(lines) - failed}/{len(lines)} passed inside LazyOS")
     sys.exit(1 if failed else 0)
 
 

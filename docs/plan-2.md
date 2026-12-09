@@ -367,8 +367,11 @@ Not done: channel objects on LazyOS, the cross-language `ServeEcho`,
       `Toasts` pass. `Events` cannot run there: its `.midl` is an app's, and
       the kernel lets only LazyOS's own interfaces carry a channel, so
       `Toasts` (the same cases over `os.lazy.notify`) stands in for it, an
-      amendment the owner has to accept. Not done: the two-process run,
-      which needs LazyOS's `lazyvm` fixture to start a background command.
+      amendment the owner has to accept. The two-process run is
+      `TwoProcesses` (`NEEDS: lazyos-msg`, `BESIDE: serve`): LazyOS's
+      fixture starts the serving process in the background (a command line
+      ending in `&`) and the client calls its `app.test.echo`; both
+      outputs are judged, 11/11 in LazyOS.
       The API was made smaller on the owner's request (2026-12-09): `publish`
       returns a `Published`; `Peer`, `Registration`, `Buffer` and `Caller`'s
       constructor left the API; `tools/check_rules.py` keeps `lazy.internal`
