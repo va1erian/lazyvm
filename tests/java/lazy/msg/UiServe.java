@@ -19,7 +19,7 @@ public class UiServe {
         final String[] where = new String[1];
         Window w = Ui.window("UiServe", 320, 120).content(Ui.column().padding(8).add(Ui.label("serving")));
         Headless.run(w, () -> {
-            Demo.serve("app.test.uiserve", new Store() {
+            Demo.publish("app.test.uiserve", new Store() {
                 @Override
                 public java.util.concurrent.CompletionStage<Long> whoami() {
                     where[0] = Thread.currentThread() == ui ? "the UI thread" : "another thread";

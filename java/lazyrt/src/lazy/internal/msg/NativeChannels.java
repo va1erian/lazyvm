@@ -39,10 +39,10 @@ final class NativeChannels {
     static long[] handles(List<Object> objects) {
         long[] handles = new long[objects.size()];
         for (int i = 0; i < handles.length; i++) {
-            Object end = Listeners.unwrap(objects.get(i));
+            Object end = Channels.unwrap(objects.get(i));
             if (end instanceof Received) {
                 handles[i] = ((Received) end).handle;
-            } else if (Listeners.isLocal(end)) {
+            } else if (Channels.isLocal(end)) {
                 handles[i] = kept(end);
             } else {
                 throw new Wire.Failure(Errno.ENOSYS, "lazy.msg carries no buffers on LazyOS");
@@ -54,7 +54,7 @@ final class NativeChannels {
     /** The call carrying {@code objects} was queued: the received ends in it moved to its peer. */
     static void moved(List<Object> objects) {
         for (Object o : objects) {
-            Object end = Listeners.unwrap(o);
+            Object end = Channels.unwrap(o);
             if (end instanceof Received) ((Received) end).moved();
         }
     }
@@ -74,7 +74,7 @@ final class NativeChannels {
         synchronized (KEPT) {
             KEPT.put(local, handle);
         }
-        Listeners.Endpoint end = (Listeners.Endpoint) local;
+        Channels.Endpoint end = (Channels.Endpoint) local;
         end.closed().thenRun(() -> forget(local, handle));
         listen(local, handle);
         return handle;
@@ -84,7 +84,7 @@ final class NativeChannels {
     private static void listen(Object local, long handle) {
         Reactor.listen(handle).whenComplete((answer, failure) -> {
             if (failure != null || answer.length < 13 || answer[0] != 0) {
-                ((Listeners.Endpoint) local).close();
+                ((Channels.Endpoint) local).close();
                 return;
             }
             ByteBuffer in = ByteBuffer.wrap(answer, 1, answer.length - 1).order(ByteOrder.LITTLE_ENDIAN);
@@ -92,7 +92,7 @@ final class NativeChannels {
             int method = in.getInt();
             byte[] body = new byte[in.remaining()];
             in.get(body);
-            Listeners.receive(local, method, body);
+            Channels.receive(local, method, body);
             listen(local, handle);
         });
     }
@@ -117,7 +117,7 @@ final class NativeChannels {
      * out as {@code oneway}s; {@link #closed} completes when the client goes away, which the
      * reactor watches for only once someone asks.
      */
-    static final class Received implements Listeners.Endpoint, Listeners.Claimable {
+    static final class Received implements Channels.Endpoint, Channels.Claimable {
         final long handle;
         private final CompletableFuture<Void> closed = new CompletableFuture<>();
         private boolean claimed, watched, gone;

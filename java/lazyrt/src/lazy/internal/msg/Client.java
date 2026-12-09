@@ -183,7 +183,7 @@ public final class Client {
          * call made for its listeners. An end forwarded from another call belongs to that one.
          */
         private void closeOwnChannels() {
-            for (Object o : objects) Listeners.closeIfLocal(o);
+            for (Object o : objects) Channels.closeIfLocal(o);
         }
     }
 }

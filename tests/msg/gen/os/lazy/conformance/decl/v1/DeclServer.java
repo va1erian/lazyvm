@@ -8,8 +8,6 @@ import lazy.internal.msg.*;
 public interface DeclServer {
     CompletionStage<Long> watch(String prefix, os.lazy.conformance.events.v1.EventsListener events);
 
-    CompletionStage<Void> share(long len, lazy.msg.Buffer pixels);
-
     CompletionStage<Void> kick(long ring);
 
 }

@@ -54,13 +54,13 @@ public final class EventsCodec {
 
     /** The listener a service sees for a decoded channel end: its methods send the events. */
     public static EventsListener remote(Object raw) {
-        return new Remote(Listeners.endpoint(raw));
+        return new Remote(Channels.endpoint(raw));
     }
 
-    private static final class Remote implements EventsListener, lazy.msg.Peer, Listeners.Remote {
-        private final Listeners.Endpoint end;
+    private static final class Remote implements EventsListener, Channels.Remote {
+        private final Channels.Endpoint end;
 
-        Remote(Listeners.Endpoint end) {
+        Remote(Channels.Endpoint end) {
             this.end = end;
         }
 
@@ -72,17 +72,7 @@ public final class EventsCodec {
         }
 
         @Override
-        public void close() {
-            end.close();
-        }
-
-        @Override
-        public CompletionStage<Void> closed() {
-            return end.closed();
-        }
-
-        @Override
-        public Listeners.Endpoint endpoint() {
+        public Channels.Endpoint endpoint() {
             return end;
         }
     }

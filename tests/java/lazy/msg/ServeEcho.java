@@ -14,8 +14,8 @@ import java.util.concurrent.ExecutionException;
  */
 public class ServeEcho {
     public static void main(String[] args) throws Exception {
-        Registration java = Demo.serve("app.test.java", new Store());
-        Registration siesta = Demo.serve("app.test.siesta", new SiestaNotes());
+        Published java = Demo.publish("app.test.java", new Store());
+        Published siesta = Demo.publish("app.test.siesta", new SiestaNotes());
 
         Demo notes = Demo.connect("app.test.siesta");
         notes.put("lang", "java wrote this").toCompletableFuture().get();
@@ -31,7 +31,7 @@ public class ServeEcho {
         for (String line : new SiestaClient().run("app.test.java").toCompletableFuture().get().split("\n")) {
             System.out.println("siesta -> java " + line);
         }
-        siesta.close();
-        java.close();
+        siesta.stop();
+        java.stop();
     }
 }

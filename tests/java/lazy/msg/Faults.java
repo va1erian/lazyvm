@@ -53,7 +53,7 @@ public class Faults {
     public static void main(String[] args) throws Exception {
         CompletableFuture<Throwable> reported = new CompletableFuture<>();
         Thread.setDefaultUncaughtExceptionHandler((t, e) -> reported.complete(e));
-        Registration reg = Demo.serve(new Failing());
+        Published reg = Demo.publish(new Failing());
         Demo demo = Demo.connect();
         show("detail", demo.get("detail"));
         show("later", demo.get("later"));
@@ -62,6 +62,6 @@ public class Faults {
         System.out.println("reported by the service: " + reported.get().getMessage());
         demo.put("k", "v").toCompletableFuture().get();
         show("afterwards", demo.get("k"));
-        reg.close();
+        reg.stop();
     }
 }

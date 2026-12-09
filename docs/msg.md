@@ -96,7 +96,7 @@ holding top-level types, so one `import os.lazy.confd.v1.*;` brings them all:
 
 | IDL | Java |
 |---|---|
-| `interface os.lazy.confd.v1` | `Confd`: the client class (`connect()`, `connect(name)`, `within(ms)`, `serve(...)`, the `SERVICE` and `INTERFACE` constants); its name is the segment before the version |
+| `interface os.lazy.confd.v1` | `Confd`: the client class (`connect()`, `connect(name)`, `within(ms)`, `publish(...)`, the `SERVICE` and `INTERFACE` constants); its name is the segment before the version |
 | the same, served | `ConfdServer`: one method per call (not the `event`s), with the client's parameters |
 | events, or an interface a `Channel<I>` carries | `<Base>Listener` (`EventsListener` for `os.lazy.notify.events.v1`): one `void` method per `event` or `oneway`, a `default` no-op unless it is the only one |
 | `errors { NotFound = 1001, ... }` | `ConfdError` (an enum with `code()` and its sentence, the first line of its doc) and `ConfdException extends MessengerException` |
@@ -114,15 +114,15 @@ Types: `Bool` is `boolean`, `I32` is `int`, `I64`, `U32` and `U64` are
 `long` (`U64` read as unsigned, as `Long.toUnsignedString` prints it), `F64`
 is `double`, `String` is `String`, `Bytes` is `byte[]`, `Array<T>` is
 `java.util.List<T>`, `Option<T>` is a nullable box, an enum field is the Java
-enum, `Buffer` is `lazy.msg.Buffer` (a shared range with a `ByteBuffer`
-view), and `Channel<I>` is `I`'s listener (section 5). An absent field reads
+enum, and `Channel<I>` is `I`'s listener (section 5). A method or struct
+that carries shared memory (`Buffer`, `Ring`) is left out of the Java
+classes, so no runtime object reaches a program. An absent field reads
 as its zero: `""`, an empty list, the first variant, a fresh struct, null for
 an option. Generic types are plain (`List<Action>`, never a wildcard), so
 Siesta's one-way inference needs no casts. A name that is a Java keyword
 gets a trailing `_`, and so does a method that would clash with a member of
 `Object` or of the generated classes (`Wait(ms)` is `wait_`, beside
-`Object.wait(long)`). A method with a `Ring` parameter is left out of the
-Java classes: no LazyVM program needs bulk rings yet. A declared type that
+`Object.wait(long)`). A declared type that
 would take a generated name (`ConfdCodec`) is a `midlc` error.
 
 The codec is checked against LazyOS's conformance corpus
@@ -172,10 +172,10 @@ class EchoService implements EchoServer {
     async CompletionStage<Void> notify(Event e) { System.out.println(e.topic); }
 }
 
-var reg = Echo.serve("app.demo.echo", new EchoService());   // the IDL's name when omitted
+var echo = Echo.publish("app.demo.echo", new EchoService());   // the IDL's name when omitted
 ```
 
-- **`serve`** registers the name (an app may only take `app.<id>.<name>`;
+- **`publish`** registers the name (an app may only take `app.<id>.<name>`;
   the IDL's `os.lazy.*` name is for platform services), and answers on the
   reactor through the codec: check the interface or scope id, decode, call,
   encode the stage's value, as LazyOS's generated `dispatch` does. Another
@@ -185,7 +185,7 @@ var reg = Echo.serve("app.demo.echo", new EchoService());   // the IDL's name wh
 - **An `async` method is the implementation.** A reply that comes later
   (LazyOS's C4b "held" replies: a `Stop` answered when the targets exit) is
   a stage that completes later, so no flag or transaction table is needed.
-  Each call runs on the home of the thread that called `serve`, one at a
+  Each call runs on the home of the thread that called `publish`, one at a
   time per service, so a service's state needs no lock.
 - **`Caller.current()`** is the kernel-stamped credential (`uid`, `gid`,
   `caps`, `label`, `session`, `sender`) of the call being dispatched. It is
@@ -200,16 +200,17 @@ var reg = Echo.serve("app.demo.echo", new EchoService());   // the IDL's name wh
 - **Every method is required**, as in LazyOS: the class implements the
   whole interface or does not compile. `event` methods are not in
   `<Base>Server`, so nothing needs an empty body for them.
-- `reg.close()` withdraws the name, and calls in flight fail with `EPIPE`.
-  An open registration keeps the program running, as a listening socket
-  does.
+- It returns a `Published` (`name()`, `stop()`). `stop()` withdraws the
+  name, and calls in flight fail with `EPIPE`. A published service keeps the
+  program running, as a listening socket does; one published on the UI
+  thread stops when `Ui.run` returns.
 
 **Callbacks and events.** A `Channel<I>` parameter is `I`'s listener type on
 both sides. The caller passes an object; the runtime makes the channel pair,
 moves one end and dispatches the events it receives to the object, on the
 caller's home. The service receives an object of the same type that sends
-each event as a `oneway`; `Peer.of(events)` gives its `close()` and a
-`closed()` stage that completes when the client goes away:
+each event as a `oneway`. A `Listeners<L>` set holds them for the service
+and drops each by itself when its client goes away; `onLeave` is told so:
 
 ```siesta
 class Toasts implements EventsListener {             // os.lazy.notify.events.v1
@@ -219,16 +220,26 @@ class Toasts implements EventsListener {             // os.lazy.notify.events.v1
 await Notify.connect().listen(new Toasts());
 
 // A service of ours, sending events back to whoever listens:
-async CompletionStage<Void> listen(EventsListener events) {
-    listeners.add(events);
-    Peer.of(events).closed().thenRun { listeners.remove(events); };
-}
+var listeners = new Listeners<EventsListener>();
+async CompletionStage<Void> listen(EventsListener events) { listeners.add(events); }
+void toast(long id) { listeners.each { l -> l.activated(id); }; }
 ```
 
 A listener with one event is a functional interface, so a trailing lambda
 is the listener: `await svc.watch { change -> refresh(change); };`. Its
 methods run on the client's home, in the order they were sent; once either
-side closes the channel, further events are dropped.
+side closes the channel, further events are dropped. Every listener type has
+two `default` methods for this: `stopListening()` closes the channel (the
+client's way to stop, or the service's way to drop one client;
+`Listeners.stopAll()` drops them all), and `whenStopped()` is a stage that
+completes when either side closed it. There is nothing else to hold: no
+handle, channel or peer object reaches a program.
+
+On LazyOS the kernel lets a message carry a channel only on an interface
+LazyOS itself declares (its `idl/`), so an app's own `.midl` cannot pass a
+`Channel<I>` there; on the loopback it can. A call that carries a channel is
+not sent again after it was delivered, whatever its `retry`. The ends a
+process keeps and listens on share the eight waits of section 6.
 
 ## 6. Topics
 
@@ -269,8 +280,9 @@ await HealthdTopics.systemHealth("app.demo").publish(new HealthRecord().name("ap
   At the broker every subscription is `buffered` at its deepest queue (64)
   and `lazy.msg` applies the QoS itself: the broker's `latest` keeps one event
   across every topic a filter matches, not one per topic. A process follows
-  and serves at most eight in all on LazyOS (one `wait` names eight
-  endpoints); the ninth is refused with `ENOSPC`.
+  and serves at most eight in all on LazyOS, channel ends it listens on
+  included (one `wait` names eight endpoints); the ninth is refused with
+  `ENOSPC`.
 - `Event.retained()` is true for a replay only: the retained values a new
   subscription is given first. LazyOS's broker also marks a live event that
   was published as retained, so the transport asks, right after subscribing,
@@ -283,8 +295,7 @@ await HealthdTopics.systemHealth("app.demo").publish(new HealthRecord().name("ap
 - **Closing.** `Subscription.close()` ends one. An open subscription keeps
   the program running. A subscription made on the UI thread closes when
   `Ui.run` returns, as a LazyRAD form's do (`lazy.internal.Homes`: the UI
-  thread's home owns it). Registrations made there will close the same way
-  (S10-03).
+  thread's home owns it). Services published there stop the same way.
 
 There is one way to receive: a handler. A pull form (`await feed.next()` in
 a loop) was considered and left out: it is a second way, and an `async`
@@ -293,15 +304,17 @@ handler already lets a step await.
 ## 7. The runtime
 
 `java/lazyrt/src/lazy/msg/` holds the API (`MessengerException`, `Caller`,
-`Peer`, `Buffer`, `Topic`, `TopicFilter`, `Event`, `Subscription`,
-`Registration`, `Qos`) and `lazy/internal/msg/` what the generated classes
-call: the wire (`WireWriter`, `WireReader`), the client (`Client`: deadlines,
-the resend rule, cancelling), serving (`Server`), callback channels
-(`Listeners`), topics (`Topics`, `TopicNames`) and the transport seam
-(`Broker`). A `Broker` has two implementations:
+`Published`, `Listeners`, `Topic`, `TopicFilter`, `Event`, `Subscription`,
+`Qos`) and `lazy/internal/msg/` what the generated classes call: the wire
+(`WireWriter`, `WireReader`), the client (`Client`: deadlines, the resend
+rule, cancelling), serving (`Server`), callback channels (`Channels`),
+topics (`Topics`, `TopicNames`, `TopicAccess`) and the transport seam
+(`Broker`). No author-facing signature, in `lazy.msg` or in a generated
+class other than its codec, names a `lazy.internal` type:
+`tools/check_rules.py` fails the build if one does. A `Broker` has two implementations:
 
-- **LazyOS** (`NativeBroker.java`; calling, serving and topics built,
-  channel objects not yet): `crates/lazyvm-lazyos`, over `libmessenger` and
+- **LazyOS** (`NativeBroker.java`; calling, serving, topics and channel
+  objects built): `crates/lazyvm-lazyos`, over `libmessenger` and
   `lazyos-sys` (GPL, so it stays in that crate, D2), reached through
   `platform::messenger`, which LazyOS's `lazyvm-ui` installs. The reactor
   thread resolves, begins calls with `CALL_BEGIN`, and parks in LazyOS's one
@@ -312,7 +325,7 @@ the resend rule, cancelling), serving (`Server`), callback channels
   at a time per name. Topics go through `messengerd`'s broker with its
   generated client (`topics.rs`): the reactor subscribes, gives each
   subscription a doorbell, publishes in LazyOS's payload envelope, and pulls
-  one event per wait (section 6). `serve` and `subscribe` are synchronous,
+  one event per wait (section 6). `publish` and `subscribe` are synchronous,
   answered by the reactor thread itself, so they may be called from the loop.
   The reactor waits for its calls to the broker, each bounded to 500 ms (finding
   the broker included): a subscribe makes three (subscribe, the queue's depth,
@@ -384,10 +397,9 @@ final class EchoService implements EchoServer {
 ```
 
 `tests/java/lazy/msg` (Java) and `tests/siesta/msg/MsgDemo` (Siesta) use
-the same generated classes on the same runtime. Still to do (S10-03's
-check): a Siesta client of a Java service and a Java client of a Siesta
-service in one test, as the evidence that nothing here is Siesta-only or
-Java-only.
+the same generated classes on the same runtime, and `ServeEcho` (with
+`ServeEchoSiesta.sie`) has a Siesta client of a Java service and a Java
+client of a Siesta service in one program, on Windows and in LazyOS.
 
 ## 10. Left out, and why
 

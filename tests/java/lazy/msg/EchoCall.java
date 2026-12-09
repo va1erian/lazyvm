@@ -47,7 +47,7 @@ public class EchoCall {
     }
 
     public static void main(String[] args) throws Exception {
-        Registration first = Echo.serve(new Service("one"));
+        Published first = Echo.publish(new Service("one"));
         System.out.println("served " + first.name());
         Echo echo = Echo.connect();
         System.out.println("echo: " + outcome(echo.echo("ab", 3)));
@@ -57,10 +57,10 @@ public class EchoCall {
         System.out.println("ping within 100 ms: " + outcome(echo.within(100).ping()));
 
         CompletionStage<String> held = echo.echo("hang", 1);
-        Registration[] second = new Registration[1];
+        Published[] second = new Published[1];
         Loop.executor().execute(() -> {
-            first.close();
-            second[0] = Echo.serve(new Service("two"));
+            first.stop();
+            second[0] = Echo.publish(new Service("two"));
         });
         System.out.println("held, then a new service: " + outcome(held));
 
@@ -70,11 +70,11 @@ public class EchoCall {
 
         System.out.println("nobody: " + outcome(Echo.connect("app.nobody.echo").ping()));
         try {
-            Echo.serve(new Service("three"));
+            Echo.publish(new Service("three"));
         } catch (java.io.UncheckedIOException e) {
             System.out.println("served twice: " + e.getCause().getMessage());
         }
-        second[0].close();
+        second[0].stop();
         System.out.println("after close: " + outcome(echo.echo("x", 1)));
     }
 

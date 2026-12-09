@@ -61,13 +61,13 @@ public final class Notify {
         return new Notify(client.within(millis));
     }
 
-    /** Serves {@code server} as os.lazy.notify. */
-    public static lazy.msg.Registration serve(NotifyServer server) {
-        return serve(SERVICE, server);
+    /** Publishes {@code server} as os.lazy.notify, until it is stopped or the program (or Ui.run) ends. */
+    public static lazy.msg.Published publish(NotifyServer server) {
+        return publish(SERVICE, server);
     }
 
-    /** Serves {@code server} under {@code name}; a name already served fails with EEXIST. */
-    public static lazy.msg.Registration serve(String name, NotifyServer server) {
+    /** Publishes {@code server} under {@code name}; a name already served fails with EEXIST. */
+    public static lazy.msg.Published publish(String name, NotifyServer server) {
         Wire.need(server, "server");
         return lazy.internal.msg.Server.serve(name, INTERFACE, NotifyCodec.INTERFACE_ID,
                 call -> NotifyCodec.dispatch(server, call));

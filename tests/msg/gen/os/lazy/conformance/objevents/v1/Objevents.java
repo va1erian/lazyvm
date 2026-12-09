@@ -26,8 +26,8 @@ public final class Objevents {
         return new Objevents(client.within(millis));
     }
 
-    /** Serves {@code server} under {@code name}; a name already served fails with EEXIST. */
-    public static lazy.msg.Registration serve(String name, ObjeventsServer server) {
+    /** Publishes {@code server} under {@code name}; a name already served fails with EEXIST. */
+    public static lazy.msg.Published publish(String name, ObjeventsServer server) {
         Wire.need(server, "server");
         return lazy.internal.msg.Server.serve(name, INTERFACE, ObjeventsCodec.INTERFACE_ID,
                 call -> ObjeventsCodec.dispatch(server, call));

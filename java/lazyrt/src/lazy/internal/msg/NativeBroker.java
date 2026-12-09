@@ -135,7 +135,7 @@ final class NativeBroker implements Broker {
     private static Incoming incoming(byte[] answer) {
         ByteBuffer in = ByteBuffer.wrap(answer, 1, answer.length - 1).order(ByteOrder.LITTLE_ENDIAN);
         long txn = in.getLong(), iface = in.getLong();
-        Caller caller = new Caller(in.getLong(), in.getLong(), in.getLong(), in.getLong(), in.getLong(), in.getLong());
+        Caller caller = new Stamp(in.getLong(), in.getLong(), in.getLong(), in.getLong(), in.getLong(), in.getLong());
         int method = in.getInt();
         List<Object> objects = new ArrayList<>();
         for (int n = in.get() & 0xff; n > 0; n--) {

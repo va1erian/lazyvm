@@ -12,7 +12,6 @@ import app.test.watch.v1.WatchListener;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -25,7 +24,11 @@ import lazy.async.Loop;
  */
 public class Store implements DemoServer {
     private final Map<String, String> data = new HashMap<>();
-    private final List<WatchListener> watchers = new ArrayList<>();
+    private final Listeners<WatchListener> watchers = new Listeners<>();
+
+    public Store() {
+        watchers.onLeave(w -> System.out.println("store: a watcher went away"));
+    }
 
     @Override
     public CompletionStage<String> get(String key) {
@@ -43,7 +46,7 @@ public class Store implements DemoServer {
     @Override
     public CompletionStage<Void> put(String key, String value) {
         data.put(key, value);
-        for (WatchListener w : watchers) w.changed(key, value);
+        watchers.each(w -> w.changed(key, value));
         DemoTopics.appTestChanged(key).publish(new Change().key(key).value(value));
         return CompletableFuture.completedFuture(null);
     }
@@ -67,10 +70,6 @@ public class Store implements DemoServer {
     @Override
     public CompletionStage<Void> watch(String prefix, WatchListener events) {
         watchers.add(events);
-        Peer.of(events).closed().thenRun(() -> {
-            watchers.remove(events);
-            System.out.println("store: a watcher went away");
-        });
         return CompletableFuture.completedFuture(null);
     }
 
@@ -94,7 +93,7 @@ public class Store implements DemoServer {
 
     /** Tells every watcher the store is going. */
     void stop() {
-        for (WatchListener w : watchers) w.gone();
+        watchers.each(WatchListener::gone);
     }
 
     static <T> CompletionStage<T> failed(Throwable t) {
@@ -104,8 +103,8 @@ public class Store implements DemoServer {
     }
 
     public static void main(String[] args) {
-        Registration r = app.test.demo.v1.Demo.serve(new Store());
+        Published r = app.test.demo.v1.Demo.publish(new Store());
         System.out.println("serving " + r.name());
-        r.close();
+        r.stop();
     }
 }

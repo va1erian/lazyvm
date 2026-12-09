@@ -352,15 +352,27 @@ Not done: channel objects on LazyOS, the cross-language `ServeEcho`,
       `os.lazy.echo` it registers in the kernel. Serving landed here too, as
       `EchoCall` serves; S10-03 keeps channel objects, `Caller` checks and
       `Ui.run`.
-- [ ] S10-03 Serving and callbacks (msg.md section 5): `serve`, `Caller`,
+- [ ] S10-03 Serving and callbacks (msg.md section 5): `publish`, `Caller`,
       dispatch with LazyOS's errnos, faults, replies that come later,
-      `Channel<I>` as events objects on both sides, `Peer`, and closing
-      registrations with `Ui.run` and the program.
+      `Channel<I>` as events objects on both sides, `Listeners` and the
+      listeners' `stopListening`/`whenStopped`, and stopping published
+      services with `Ui.run` and the program.
       Check: `ServeEcho` (a Siesta client of a Java service and a Java client
       of a Siesta service), `LateReply`, `Events` (a listener, a peer that
       goes away), `Faults`, both; on LazyOS a second process calls an
       `app.test.echo` the first serves.
       Needs: S10-02.
+      Status (2026-12-09): all built. On Windows every `lazy.msg` test
+      passes. In LazyOS `ServeEcho`, `LateReply`, `Faults`, `UiServe` and
+      `Toasts` pass. `Events` cannot run there: its `.midl` is an app's, and
+      the kernel lets only LazyOS's own interfaces carry a channel, so
+      `Toasts` (the same cases over `os.lazy.notify`) stands in for it, an
+      amendment the owner has to accept. Not done: the two-process run,
+      which needs LazyOS's `lazyvm` fixture to start a background command.
+      The API was made smaller on the owner's request (2026-12-09): `publish`
+      returns a `Published`; `Peer`, `Registration`, `Buffer` and `Caller`'s
+      constructor left the API; `tools/check_rules.py` keeps `lazy.internal`
+      types out of every author-facing signature.
 - [ ] S10-04 `lazy.os`: well-known paths, notifications (`os.lazy.notify.v1`
       through the generated client), the clipboard, `mimed` open-with, and
       `Trace.pass`.

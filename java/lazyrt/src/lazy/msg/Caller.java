@@ -7,57 +7,28 @@ import lazy.internal.msg.Calls;
  * section 5). It is read with {@link #current} rather than passed to every method, so the methods
  * that do not authorize stay short.
  */
-public final class Caller {
-    private final long uid, gid, caps, label, session, sender;
-
-    /** For the runtime: the stamped fields of one call. */
-    public Caller(long uid, long gid, long caps, long label, long session, long sender) {
-        this.uid = uid;
-        this.gid = gid;
-        this.caps = caps;
-        this.label = label;
-        this.session = session;
-        this.sender = sender;
-    }
-
+public interface Caller {
     /**
-     * The caller of the call being dispatched on this thread, or null. It is set while a server
+     * The caller of the call being dispatched on this thread, or null. It is set while a service
      * method runs up to its first {@code await}, so a method that checks it reads it first.
      */
-    public static Caller current() {
+    static Caller current() {
         return Calls.current();
     }
 
-    public long uid() {
-        return uid;
-    }
+    long uid();
 
-    public long gid() {
-        return gid;
-    }
+    long gid();
 
     /** The capability bits. */
-    public long caps() {
-        return caps;
-    }
+    long caps();
 
     /** The app label id; 0 for a platform task. */
-    public long label() {
-        return label;
-    }
+    long label();
 
     /** The login session; 0 for none. */
-    public long session() {
-        return session;
-    }
+    long session();
 
     /** The sending task's slot, for keying a per-client table only. */
-    public long sender() {
-        return sender;
-    }
-
-    @Override
-    public String toString() {
-        return "Caller[uid=" + uid + ", gid=" + gid + ", label=" + label + ", session=" + session + "]";
-    }
+    long sender();
 }

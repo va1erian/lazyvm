@@ -20,7 +20,7 @@ public final class HealthdTopics {
      * with it, so the supervisor never names one that.
      */
     public static lazy.msg.Topic<HealthRecord> systemHealthSummary() {
-        return new lazy.msg.Topic<>(TopicNames.name("system/health/summary"), lazy.msg.Qos.LATEST, true, HealthdCodec.TOPIC_SYSTEM_HEALTH_SUMMARY);
+        return TopicAccess.topic(TopicNames.name("system/health/summary"), lazy.msg.Qos.LATEST, true, HealthdCodec.TOPIC_SYSTEM_HEALTH_SUMMARY);
     }
 
     /**
@@ -29,11 +29,11 @@ public final class HealthdTopics {
      * row instead of polling `Status`.
      */
     public static lazy.msg.Topic<HealthRecord> systemHealth(String name) {
-        return new lazy.msg.Topic<>(TopicNames.name("system/health/+", name), lazy.msg.Qos.BUFFERED, true, HealthdCodec.TOPIC_SYSTEM_HEALTH);
+        return TopicAccess.topic(TopicNames.name("system/health/+", name), lazy.msg.Qos.BUFFERED, true, HealthdCodec.TOPIC_SYSTEM_HEALTH);
     }
 
     /** `system/health/{name}` with a null value for any segment: a wildcard. */
     public static lazy.msg.TopicFilter<HealthRecord> systemHealthFilter(String name) {
-        return new lazy.msg.TopicFilter<>(TopicNames.filter("system/health/+", name), lazy.msg.Qos.BUFFERED, HealthdCodec.TOPIC_SYSTEM_HEALTH);
+        return TopicAccess.filter(TopicNames.filter("system/health/+", name), lazy.msg.Qos.BUFFERED, HealthdCodec.TOPIC_SYSTEM_HEALTH);
     }
 }

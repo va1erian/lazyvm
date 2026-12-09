@@ -45,7 +45,7 @@ follows [`../AGENTS.md`](../AGENTS.md).
 | S8 | Verifier and hardening | done |
 | S11 | Streams, `java.time`, logging, JDWP | in progress (S11-01, S11-02, S11-03, S11-05 and S11-06 done) |
 | S9 | `lazy.ui` on xui | done (`lazyvm-ui` has its own 6 MB budget, D14) |
-| S10 | Messenger and LazyOS integration | not started |
+| S10 | Messenger and LazyOS integration | in progress (S10-02 and S10-06 done; plan-2.md) |
 | S12 | Explore: AWT on xui | not started |
 | S13 | Explore: Swing and media | not started |
 | S14 | Proposed: javac 8 on LazyVM | not started |

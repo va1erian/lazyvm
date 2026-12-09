@@ -32,13 +32,13 @@ public final class Echo {
         return new Echo(client.within(millis));
     }
 
-    /** Serves {@code server} as os.lazy.echo. */
-    public static lazy.msg.Registration serve(EchoServer server) {
-        return serve(SERVICE, server);
+    /** Publishes {@code server} as os.lazy.echo, until it is stopped or the program (or Ui.run) ends. */
+    public static lazy.msg.Published publish(EchoServer server) {
+        return publish(SERVICE, server);
     }
 
-    /** Serves {@code server} under {@code name}; a name already served fails with EEXIST. */
-    public static lazy.msg.Registration serve(String name, EchoServer server) {
+    /** Publishes {@code server} under {@code name}; a name already served fails with EEXIST. */
+    public static lazy.msg.Published publish(String name, EchoServer server) {
         Wire.need(server, "server");
         return lazy.internal.msg.Server.serve(name, INTERFACE, EchoCodec.INTERFACE_ID,
                 call -> EchoCodec.dispatch(server, call));

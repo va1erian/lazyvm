@@ -9,7 +9,6 @@ import lazy.internal.msg.*;
 public final class DeclCodec {
     public static final long INTERFACE_ID = 0xa186445ec166d00fL;
     public static final int M_WATCH = 1;
-    public static final int M_SHARE = 2;
     public static final int M_KICK = 754690623;
     public static final lazy.internal.msg.Client.Errors ERRORS = lazy.internal.msg.Client.ERRNO;
     public static final lazy.internal.msg.Topics.Codec<Moved> TOPIC_SESSION_MOVED = new lazy.internal.msg.Topics.Codec<Moved>() {
@@ -67,7 +66,7 @@ public final class DeclCodec {
 
     public static void writeWatchArgs(WireWriter w, String prefix, os.lazy.conformance.events.v1.EventsListener events) {
         w.string(1, Wire.need(prefix, "prefix"));
-        w.handle(2, Listeners.local(Wire.need(events, "events"), os.lazy.conformance.events.v1.EventsCodec::deliver));
+        w.handle(2, Channels.local(Wire.need(events, "events"), os.lazy.conformance.events.v1.EventsCodec::deliver));
     }
 
     public static Object[] readWatchArgs(WireReader r) {
@@ -94,30 +93,6 @@ public final class DeclCodec {
         return v;
     }
 
-    public static void writeShareArgs(WireWriter w, long len, lazy.msg.Buffer pixels) {
-        w.u64(1, len);
-        w.buffer(2, pixels);
-    }
-
-    public static Object[] readShareArgs(WireReader r) {
-        Object[] a = {0L, null};
-        while (r.next()) {
-            switch (r.id()) {
-                case 1: a[0] = r.u64(); break;
-                case 2: a[1] = r.buffer(); break;
-                default: break;
-            }
-        }
-        return a;
-    }
-
-    public static void writeShareReply(WireWriter w, Void v) {
-    }
-
-    public static Void readShareReply(WireReader r) {
-        return null;
-    }
-
     public static void writeKickArgs(WireWriter w, long ring) {
         w.u32(1, ring);
     }
@@ -139,11 +114,6 @@ public final class DeclCodec {
                 c.expect(0xa186445ec166d00fL);
                 Object[] a = readWatchArgs(c.args());
                 return lazy.internal.msg.Server.reply(s.watch((String) a[0], (os.lazy.conformance.events.v1.EventsListener) a[1]), DeclCodec::writeWatchReply);
-            }
-            case M_SHARE: {
-                c.expect(0xa186445ec166d00fL);
-                Object[] a = readShareArgs(c.args());
-                return lazy.internal.msg.Server.reply(s.share((Long) a[0], (lazy.msg.Buffer) a[1]), DeclCodec::writeShareReply);
             }
             case M_KICK: {
                 c.expect(0xa186445ec166d00fL);

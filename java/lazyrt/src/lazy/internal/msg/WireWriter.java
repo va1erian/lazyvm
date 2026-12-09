@@ -4,7 +4,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import lazy.msg.Buffer;
 
 /**
  * Writes one Messenger body. A container field ({@code Array}, {@code Option}, {@code Struct}) is

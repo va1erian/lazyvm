@@ -6,11 +6,6 @@ import lazy.internal.msg.*;
 
 /** What a service of os.lazy.conformance.objects.v1 implements: one method per call. */
 public interface ObjectsServer {
-    /**
-     * A top-level buffer, then a struct holding a channel and a nested buffer.
-     */
-    CompletionStage<Boolean> configure(long surface, lazy.msg.Buffer pixels, Config config);
-
     CompletionStage<Void> notify(long ring);
 
     /**

@@ -1,8 +1,6 @@
 // NEEDS: msg
 package lazy.msg;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CountDownLatch;
@@ -25,34 +23,33 @@ public class Toasts {
 
     /** Sends each listener an Activated and a Closed for every toast. */
     static final class Shell implements NotifyServer {
-        final List<EventsListener> listeners = new ArrayList<>();
+        final Listeners<EventsListener> listeners = new Listeners<>();
         final CompletableFuture<Void> left = new CompletableFuture<>();
         long next = 1;
+
+        Shell() {
+            listeners.onLeave(l -> left.complete(null));
+        }
 
         @Override
         public CompletionStage<Long> notify(NotifyArgs args) {
             long id = next++;
-            for (EventsListener l : listeners) {
+            listeners.each(l -> {
                 l.activated(id);
                 l.closed(id, 2);
-            }
+            });
             return CompletableFuture.completedFuture(id);
         }
 
         @Override
         public CompletionStage<Void> close(long id) {
-            // Each close takes its listener out of the list, so close a copy's.
-            for (EventsListener l : new ArrayList<>(listeners)) Peer.of(l).close();
+            listeners.stopAll();
             return CompletableFuture.completedFuture(null);
         }
 
         @Override
         public CompletionStage<Void> listen(EventsListener events) {
             listeners.add(events);
-            Peer.of(events).closed().thenRun(() -> {
-                listeners.remove(events);
-                left.complete(null);
-            });
             return CompletableFuture.completedFuture(null);
         }
     }
@@ -79,7 +76,7 @@ public class Toasts {
 
     public static void main(String[] args) throws Exception {
         Shell shell = new Shell();
-        Registration reg = Notify.serve(NAME, shell);
+        Published reg = Notify.publish(NAME, shell);
         Notify notify = Notify.connect(NAME);
 
         Printer first = new Printer(4);
@@ -89,13 +86,13 @@ public class Toasts {
         // Events and replies travel apart, so the ids are printed once every event ran.
         first.seen.await();
         System.out.println("toasts " + one + " and " + two);
-        Peer.of(first).close();
+        first.stopListening();
         shell.left.get();
         System.out.println("the service saw the listener go; listeners left: " + shell.listeners.size());
 
         Printer second = new Printer(0);
         notify.listen(second).toCompletableFuture().get();
-        CompletionStage<Void> closed = Peer.of(second).closed();
+        CompletionStage<Void> closed = second.whenStopped();
         notify.close(0).toCompletableFuture().get();
         closed.toCompletableFuture().get();
         System.out.println("the client saw the service close its listener");
@@ -106,12 +103,7 @@ public class Toasts {
         } catch (ExecutionException e) {
             System.out.println("listen with no service: " + e.getCause().getMessage());
         }
-        try {
-            Peer.of(lost);
-            System.out.println("its channel is still open");
-        } catch (IllegalArgumentException e) {
-            System.out.println("its channel was closed");
-        }
-        reg.close();
+        System.out.println(lost.whenStopped().toCompletableFuture().isDone() ? "its channel was closed" : "its channel is still open");
+        reg.stop();
     }
 }

@@ -8,52 +8,11 @@ import lazy.internal.msg.*;
 @SuppressWarnings("unchecked")
 public final class ObjectsCodec {
     public static final long INTERFACE_ID = 0x3fbad00478336bc7L;
-    public static final int M_CONFIGURE = 1;
     public static final int M_NOTIFY = 314575196;
     public static final int M_PLAIN = 3;
     public static final lazy.internal.msg.Client.Errors ERRORS = lazy.internal.msg.Client.ERRNO;
 
     private ObjectsCodec() {}
-
-    public static void writeConfig(WireWriter w, Config v) {
-        Wire.need(v, "Config");
-        w.string(1, Wire.need(v.name, "name"));
-        w.handle(2, Listeners.local(Wire.need(v.events, "events"), os.lazy.conformance.objevents.v1.ObjeventsCodec::deliver));
-        int m1 = w.begin(Wire.STRUCT, 3);
-        ObjectsCodec.writeState(w, Wire.need(v.state, "state"));
-        w.end(m1);
-    }
-
-    public static Config readConfig(WireReader r) {
-        Config v = new Config();
-        while (r.next()) {
-            switch (r.id()) {
-                case 1: v.name = r.string(); break;
-                case 2: v.events = r.handle(os.lazy.conformance.objevents.v1.ObjeventsCodec::remote); break;
-                case 3: v.state = ObjectsCodec.readState(r.open(Wire.STRUCT)); break;
-                default: break;
-            }
-        }
-        return v;
-    }
-
-    public static void writeState(WireWriter w, State v) {
-        Wire.need(v, "State");
-        w.buffer(1, v.page);
-        w.u32(2, v.generation);
-    }
-
-    public static State readState(WireReader r) {
-        State v = new State();
-        while (r.next()) {
-            switch (r.id()) {
-                case 1: v.page = r.buffer(); break;
-                case 2: v.generation = r.u32(); break;
-                default: break;
-            }
-        }
-        return v;
-    }
 
     public static void writePoint(WireWriter w, Point v) {
         Wire.need(v, "Point");
@@ -69,39 +28,6 @@ public final class ObjectsCodec {
                 case 2: v.y = r.i32(); break;
                 default: break;
             }
-        }
-        return v;
-    }
-
-    public static void writeConfigureArgs(WireWriter w, long surface, lazy.msg.Buffer pixels, Config config) {
-        w.u64(1, surface);
-        w.buffer(2, pixels);
-        int m1 = w.begin(Wire.STRUCT, 3);
-        ObjectsCodec.writeConfig(w, Wire.need(config, "config"));
-        w.end(m1);
-    }
-
-    public static Object[] readConfigureArgs(WireReader r) {
-        Object[] a = {0L, null, new Config()};
-        while (r.next()) {
-            switch (r.id()) {
-                case 1: a[0] = r.u64(); break;
-                case 2: a[1] = r.buffer(); break;
-                case 3: a[2] = ObjectsCodec.readConfig(r.open(Wire.STRUCT)); break;
-                default: break;
-            }
-        }
-        return a;
-    }
-
-    public static void writeConfigureReply(WireWriter w, Boolean v) {
-        w.bool(1, v);
-    }
-
-    public static Boolean readConfigureReply(WireReader r) {
-        Boolean v = false;
-        while (r.next()) {
-            if (r.id() == 1) v = r.bool();
         }
         return v;
     }
@@ -147,11 +73,6 @@ public final class ObjectsCodec {
 
     public static CompletionStage<WireWriter> dispatch(ObjectsServer s, lazy.internal.msg.Server.Call c) {
         switch (c.method()) {
-            case M_CONFIGURE: {
-                c.expect(0x3fbad00478336bc7L);
-                Object[] a = readConfigureArgs(c.args());
-                return lazy.internal.msg.Server.reply(s.configure((Long) a[0], (lazy.msg.Buffer) a[1], (Config) a[2]), ObjectsCodec::writeConfigureReply);
-            }
             case M_NOTIFY: {
                 c.expect(0x3fbad00478336bc7L);
                 Object[] a = readNotifyArgs(c.args());
@@ -181,13 +102,13 @@ public final class ObjectsCodec {
 
     /** The listener a service sees for a decoded channel end: its methods send the events. */
     public static ObjectsListener remote(Object raw) {
-        return new Remote(Listeners.endpoint(raw));
+        return new Remote(Channels.endpoint(raw));
     }
 
-    private static final class Remote implements ObjectsListener, lazy.msg.Peer, Listeners.Remote {
-        private final Listeners.Endpoint end;
+    private static final class Remote implements ObjectsListener, Channels.Remote {
+        private final Channels.Endpoint end;
 
-        Remote(Listeners.Endpoint end) {
+        Remote(Channels.Endpoint end) {
             this.end = end;
         }
 
@@ -199,17 +120,7 @@ public final class ObjectsCodec {
         }
 
         @Override
-        public void close() {
-            end.close();
-        }
-
-        @Override
-        public CompletionStage<Void> closed() {
-            return end.closed();
-        }
-
-        @Override
-        public Listeners.Endpoint endpoint() {
+        public Channels.Endpoint endpoint() {
             return end;
         }
     }

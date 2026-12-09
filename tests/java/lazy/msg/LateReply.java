@@ -50,7 +50,7 @@ public class LateReply {
     }
 
     public static void main(String[] args) throws Exception {
-        Registration reg = Demo.serve(new Held());
+        Published reg = Demo.publish(new Held());
         Demo demo = Demo.connect();
         CompletableFuture<String> held = demo.get("later").toCompletableFuture();
         // The service is free while it holds a reply: this call is answered first.
@@ -71,7 +71,7 @@ public class LateReply {
         demo.put("x", "3").toCompletableFuture().get();
         CompletableFuture<Void> closed = new CompletableFuture<>();
         Loop.executor().execute(() -> {
-            reg.close();
+            reg.stop();
             closed.complete(null);
         });
         closed.get();

@@ -3,6 +3,7 @@ not found: app.test.demo.v1.Get: No value under that key. (NotFound)
 DIR 1 [a, b]
 sum 10
 app.test.demo.v1.Wait: timed out (ETIMEDOUT) errno 110
-listener: k = watched
+listener: k = watched, the store has 1 watcher
+stopped listening; the store has 0 watchers
 topic: app/test/changed/k v
 after close: errno 2

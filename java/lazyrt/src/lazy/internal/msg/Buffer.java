@@ -1,11 +1,11 @@
-package lazy.msg;
+package lazy.internal.msg;
 
 import java.nio.ByteBuffer;
 
 /**
  * A shared buffer a request carries (MIDL's {@code Buffer}): pages both sides see, and the range
- * of them this message means. The sender keeps its view; the receiver gets one over the same
- * bytes.
+ * of them this message means. Only the wire code and its conformance test use it: no generated
+ * signature names a buffer, since lazy.msg maps no shared memory yet (docs/msg.md section 3).
  */
 public final class Buffer {
     private final ByteBuffer pages;

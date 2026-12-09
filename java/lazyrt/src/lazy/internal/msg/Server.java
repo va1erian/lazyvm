@@ -8,7 +8,7 @@ import java.util.function.BiConsumer;
 import lazy.internal.Homes;
 import lazy.internal.Reactor;
 import lazy.msg.MessengerException;
-import lazy.msg.Registration;
+import lazy.msg.Published;
 
 /**
  * Serving a name (docs/msg.md section 5): each request runs the generated dispatch on the home
@@ -47,7 +47,7 @@ public final class Server {
     private Server() {}
 
     /** Serves {@code name} as {@code iface}; a name already served fails with EEXIST. */
-    public static Registration serve(String name, String iface, long ifaceId, Dispatch dispatch) {
+    public static Published serve(String name, String iface, long ifaceId, Dispatch dispatch) {
         if (name == null || name.isEmpty()) throw new IllegalArgumentException("no service name");
         Executor home = Calls.home();
         Object token;
@@ -104,12 +104,12 @@ public final class Server {
         });
     }
 
-    private static final class Served implements Registration {
+    private static final class Served implements Published {
         private final String name;
         private final Object token;
         private final Runnable release;
-        /** What its home runs when Ui.run returns; the same as {@link #close}. */
-        final Runnable closer = this::close;
+        /** What its home runs when Ui.run returns; the same as {@link #stop}. */
+        final Runnable closer = this::stop;
         private boolean closed;
 
         Served(String name, Object token, Runnable release) {
@@ -124,7 +124,7 @@ public final class Server {
         }
 
         @Override
-        public void close() {
+        public void stop() {
             synchronized (this) {
                 if (closed) return;
                 closed = true;

@@ -37,13 +37,13 @@ public final class Confd {
         return new Confd(client.within(millis));
     }
 
-    /** Serves {@code server} as os.lazy.confd. */
-    public static lazy.msg.Registration serve(ConfdServer server) {
-        return serve(SERVICE, server);
+    /** Publishes {@code server} as os.lazy.confd, until it is stopped or the program (or Ui.run) ends. */
+    public static lazy.msg.Published publish(ConfdServer server) {
+        return publish(SERVICE, server);
     }
 
-    /** Serves {@code server} under {@code name}; a name already served fails with EEXIST. */
-    public static lazy.msg.Registration serve(String name, ConfdServer server) {
+    /** Publishes {@code server} under {@code name}; a name already served fails with EEXIST. */
+    public static lazy.msg.Published publish(String name, ConfdServer server) {
         Wire.need(server, "server");
         return lazy.internal.msg.Server.serve(name, INTERFACE, ConfdCodec.INTERFACE_ID,
                 call -> ConfdCodec.dispatch(server, call));

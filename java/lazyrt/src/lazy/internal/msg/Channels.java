@@ -7,7 +7,6 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executor;
-import lazy.msg.Peer;
 
 /**
  * Callback channels (MIDL's {@code Channel<I>}, docs/msg.md section 5). A client hands a call a
@@ -15,22 +14,31 @@ import lazy.msg.Peer;
  * listener's methods on the client's home. The service decodes that end into a generated remote
  * object whose methods send the events back ({@link #endpoint}).
  */
-public final class Listeners {
+public final class Channels {
     /** Runs one received event on a listener: the generated {@code deliver} of its interface. */
     public interface Deliver {
         void deliver(Object listener, int method, WireReader args);
     }
 
+    /** A channel's life, as a listener's {@code stopListening} and {@code whenStopped} see it. */
+    public interface Link {
+        /** Closes the channel; the other side sees it go. Closing twice does nothing. */
+        void close();
+
+        /** Completes when the channel closes, from either side. */
+        CompletionStage<Void> closed();
+    }
+
     /** Where a remote listener's events go, and the channel's life. */
-    public interface Endpoint extends Peer {
+    public interface Endpoint extends Link {
         /** Sends one event; {@code headerId} is the listener interface's id. Dropped once closed. */
         void send(long headerId, int method, WireWriter body);
     }
 
-    /** The ends each client-side listener was handed on, for {@code Peer.of(listener)}. */
+    /** The ends each client-side listener was handed on, for {@link #link}. */
     private static final Map<Object, List<Local>> HANDED = new IdentityHashMap<>();
 
-    private Listeners() {}
+    private Channels() {}
 
     /** The channel end to write for {@code listener}, whose events {@code deliver} runs. */
     public static Object local(Object listener, Deliver deliver) {
@@ -79,15 +87,19 @@ public final class Listeners {
         if (end instanceof Local) ((Local) end).close();
     }
 
-    /** {@code Peer.of}: a remote's own channel, or every channel a local listener was handed on. */
-    public static Peer peer(Object listener) {
-        if (listener instanceof Peer) return (Peer) listener;
+    /**
+     * A listener's channel: a remote's own, or every channel a local listener was handed on. A
+     * local listener with none open (never handed to a call, or all of them closed) has a channel
+     * that is already closed, so {@code whenStopped} completes at once.
+     */
+    public static Link link(Object listener) {
+        if (listener instanceof Remote) return ((Remote) listener).endpoint();
         List<Local> ends;
         synchronized (HANDED) {
             List<Local> list = HANDED.get(listener);
             ends = list == null ? new ArrayList<>() : new ArrayList<>(list);
         }
-        if (ends.isEmpty()) throw new IllegalArgumentException("not a listener handed to a call: " + listener);
+        if (listener == null) throw new NullPointerException("listener");
         return new Group(ends);
     }
 
@@ -177,7 +189,7 @@ public final class Listeners {
     }
 
     /** Several channels of one listener, closed together. */
-    private static final class Group implements Peer {
+    private static final class Group implements Link {
         private final List<Local> ends;
         private final CompletableFuture<Void> all;
 

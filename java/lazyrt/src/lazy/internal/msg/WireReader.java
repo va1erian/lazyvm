@@ -8,7 +8,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.function.Function;
-import lazy.msg.Buffer;
 
 /**
  * Reads one Messenger body field by field. {@link #next} moves to the next field; the typed

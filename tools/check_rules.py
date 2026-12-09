@@ -6,6 +6,9 @@
 * No tracked .rs, .py or .java file is over 500 lines.
 * Every `unsafe` block, fn or impl in Rust has a `// SAFETY:` comment within
   the three lines above it.
+* No public or default member of `lazy.msg`, or of a class `midlc --java`
+  generated other than a codec, names a `lazy.internal` type (docs/msg.md
+  section 3): authors see plain types only.
 
     python tools/check_rules.py [--lazyos ../lazyos] [--sync]
 
@@ -104,6 +107,44 @@ def check_safety(files: list[Path]) -> list[str]:
     return errors
 
 
+# What authors see of Messenger: the API, and the generated classes but their codecs.
+AUTHOR_FACING = ("java/lazyrt/src/lazy/msg/", "tests/msg/gen/")
+MEMBER = re.compile(r"^\s*(public|protected|default)\s")
+IMPORT = re.compile(r"^import\s+(lazy\.internal\.[\w.]+?)(\.\*)?;")
+INTERNAL = ROOT / "java" / "lazyrt" / "src"
+
+
+def internal_names(text: str) -> set[str]:
+    """The simple names a file imports from lazy.internal, wildcards expanded."""
+    names = set()
+    for line in text.splitlines():
+        m = IMPORT.match(line)
+        if m and m.group(2):
+            names |= {f.stem for f in (INTERNAL / m.group(1).replace(".", "/")).glob("*.java")}
+        elif m:
+            names.add(m.group(1).rsplit(".", 1)[1])
+    return names
+
+
+def check_author_facing(files: list[Path]) -> list[str]:
+    errors = []
+    for path in files:
+        rel = path.relative_to(ROOT).as_posix()
+        if path.suffix != ".java" or not rel.startswith(AUTHOR_FACING) or path.stem.endswith("Codec"):
+            continue
+        text = path.read_text(encoding="utf-8")
+        hidden = re.compile(r"\blazy\.internal\b|\b(" + "|".join(sorted(internal_names(text)) or ["$^"]) + r")\b")
+        lines = text.splitlines()
+        for i, line in enumerate(lines):
+            # The signature: what precedes the body or the initialiser. An override's is its
+            # supertype's, checked where that is declared.
+            signature = re.split(r"[{=]", line, maxsplit=1)[0]
+            override = i > 0 and lines[i - 1].strip() == "@Override"
+            if MEMBER.match(line) and not override and hidden.search(signature):
+                errors.append(f"{rel}:{i + 1}: an author-facing signature names a lazy.internal type")
+    return errors
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--lazyos", type=Path, help="a LazyOS checkout to compare too")
@@ -113,6 +154,7 @@ def main() -> None:
     if args.sync:
         sync_blocks(files, args.lazyos)
     errors = check_blocks(files, args.lazyos) + check_lengths(files) + check_safety(files)
+    errors += check_author_facing(files)
     for error in errors:
         print(error)
     print(f"check_rules: {'FAIL' if errors else 'PASS'} ({len(files)} files)")
