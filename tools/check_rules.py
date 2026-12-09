@@ -114,16 +114,35 @@ IMPORT = re.compile(r"^import\s+(lazy\.internal\.[\w.]+?)(\.\*)?;")
 INTERNAL = ROOT / "java" / "lazyrt" / "src"
 
 
-def internal_names(text: str) -> set[str]:
-    """The simple names a file imports from lazy.internal, wildcards expanded."""
+def internal_names(text: str, local: set[str]) -> set[str]:
+    """The simple names a file imports from lazy.internal, wildcards expanded. A type of the
+    file's own package (`local`) shadows a wildcard import (JLS 6.4.1), so it is not one."""
     names = set()
     for line in text.splitlines():
         m = IMPORT.match(line)
         if m and m.group(2):
-            names |= {f.stem for f in (INTERNAL / m.group(1).replace(".", "/")).glob("*.java")}
+            names |= {f.stem for f in (INTERNAL / m.group(1).replace(".", "/")).glob("*.java")} - local
         elif m:
             names.add(m.group(1).rsplit(".", 1)[1])
     return names
+
+
+def leaks(path: Path) -> list[int]:
+    """The lines (from 1) of the Java source `path` whose author-facing signature names a
+    lazy.internal type, by its qualified or its imported simple name."""
+    text = path.read_text(encoding="utf-8")
+    local = {p.stem for p in path.parent.glob("*.java")}
+    hidden = re.compile(r"\blazy\.internal\b|\b(" + "|".join(sorted(internal_names(text, local)) or ["$^"]) + r")\b")
+    lines = text.splitlines()
+    found = []
+    for i, line in enumerate(lines):
+        # The signature: what precedes the body or the initialiser. An override's is its
+        # supertype's, checked where that is declared.
+        signature = re.split(r"[{=]", line, maxsplit=1)[0]
+        override = i > 0 and lines[i - 1].strip() == "@Override"
+        if MEMBER.match(line) and not override and hidden.search(signature):
+            found.append(i + 1)
+    return found
 
 
 def check_author_facing(files: list[Path]) -> list[str]:
@@ -132,16 +151,8 @@ def check_author_facing(files: list[Path]) -> list[str]:
         rel = path.relative_to(ROOT).as_posix()
         if path.suffix != ".java" or not rel.startswith(AUTHOR_FACING) or path.stem.endswith("Codec"):
             continue
-        text = path.read_text(encoding="utf-8")
-        hidden = re.compile(r"\blazy\.internal\b|\b(" + "|".join(sorted(internal_names(text)) or ["$^"]) + r")\b")
-        lines = text.splitlines()
-        for i, line in enumerate(lines):
-            # The signature: what precedes the body or the initialiser. An override's is its
-            # supertype's, checked where that is declared.
-            signature = re.split(r"[{=]", line, maxsplit=1)[0]
-            override = i > 0 and lines[i - 1].strip() == "@Override"
-            if MEMBER.match(line) and not override and hidden.search(signature):
-                errors.append(f"{rel}:{i + 1}: an author-facing signature names a lazy.internal type")
+        for line in leaks(path):
+            errors.append(f"{rel}:{line}: an author-facing signature names a lazy.internal type")
     return errors
 
 

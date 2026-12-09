@@ -322,7 +322,7 @@ Not done: channel objects on LazyOS, the cross-language `ServeEcho`,
 `tests/msg/gen` (with the tests' own `tests/msg/demo.midl`), refreshed by
 `tools/msg_gen.py --lazyos <checkout>`.
 
-- [ ] S10-01 `midlc --java` (LazyOS repo, LOS-03): per interface, the client
+- [x] S10-01 `midlc --java` (LazyOS repo, LOS-03): per interface, the client
       interface with `connect()` and `within(ms)`, `XxxServer`, the events
       type, `XxxError` and `XxxException`, structs, enums, argument and
       reply classes, topic accessors and the codec, from `service`,
@@ -334,6 +334,16 @@ Not done: channel objects on LazyOS, the cross-language `ServeEcho`,
       encodes and decodes every vector of LazyOS `idl/conformance/valid` to the
       corpus bytes; `siestac check` compiles a file importing every generated
       package of `lazy-api.jar` with no diagnostic.
+      Done (2026-12-09): `tools/lazy_api.py --lazyos <checkout>` generates
+      every `.midl` of LazyOS's `idl/` in one run (38 files, 414 classes in
+      53 packages), keeps runtime types out of their signatures
+      (`check_rules.leaks`), compiles them against lazyrt.jar into
+      `dist/lazy-api.jar` (713,349 bytes) and runs `siestac check` on a
+      file that imports every package and names every class: clean. LazyOS
+      builds no Java, so the jar is LazyVM's to build from a LazyOS
+      checkout; methods and structs that carry shared memory (`Buffer`,
+      `Ring`: webd views, input state, NIC rings, the clipboard's buffer
+      path) are left out of the classes.
 - [x] S10-02 Calling (msg.md sections 2, 4 and 7): first the label spike
       (the reactor thread resolves, calls and subscribes from a labelled app
       on LazyOS); then the transport seam in `crates/platform`, its LazyOS

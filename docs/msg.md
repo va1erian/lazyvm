@@ -376,7 +376,11 @@ alike, with no compiler support. Names built at run time are not found and
 are listed by hand, as in LazyRAD.
 
 The system interfaces ship as `lazy-api.jar`, generated from LazyOS's
-`idl/` by its build and installed by the core package beside `lazyrt.jar`.
+`idl/` and installed by the core package beside `lazyrt.jar`. LazyOS builds
+no Java, so `tools/lazy_api.py --lazyos <checkout>` builds it here: LazyOS's
+`midlc --java` over every `.midl`, javac against lazyrt.jar, then a check
+that no signature names a runtime type and a `siestac check` of a file
+naming every class.
 It is not part of `lazyrt.jar`, so it does not count against D14; its size
 is reported in S10-05's PR. `siestac` and `lazyvm` put it on the class path
 by default where it is installed. An app's own `.midl` is compiled with
