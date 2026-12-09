@@ -2626,7 +2626,7 @@ dependencies = [
 [[package]]
 name = "xui-canvas"
 version = "0.1.0"
-source = "git+https://github.com/va1erian/xui?rev=832c61f29419bf31a0518a47e050b15c97b316e3#832c61f29419bf31a0518a47e050b15c97b316e3"
+source = "git+https://github.com/va1erian/xui?rev=c8961f988b713ecd832e106bce4d6de7a10a0ac8#c8961f988b713ecd832e106bce4d6de7a10a0ac8"
 dependencies = [
  "arboard",
  "cosmic-text",
@@ -2643,7 +2643,7 @@ dependencies = [
 [[package]]
 name = "xui-core"
 version = "0.1.0"
-source = "git+https://github.com/va1erian/xui?rev=832c61f29419bf31a0518a47e050b15c97b316e3#832c61f29419bf31a0518a47e050b15c97b316e3"
+source = "git+https://github.com/va1erian/xui?rev=c8961f988b713ecd832e106bce4d6de7a10a0ac8#c8961f988b713ecd832e106bce4d6de7a10a0ac8"
 dependencies = [
  "png 0.17.16",
  "raw-window-handle",
@@ -2653,7 +2653,7 @@ dependencies = [
 [[package]]
 name = "xui-gpu"
 version = "0.1.0"
-source = "git+https://github.com/va1erian/xui?rev=832c61f29419bf31a0518a47e050b15c97b316e3#832c61f29419bf31a0518a47e050b15c97b316e3"
+source = "git+https://github.com/va1erian/xui?rev=c8961f988b713ecd832e106bce4d6de7a10a0ac8#c8961f988b713ecd832e106bce4d6de7a10a0ac8"
 dependencies = [
  "glow",
  "xui-core",
@@ -2662,7 +2662,7 @@ dependencies = [
 [[package]]
 name = "xui-rich-text"
 version = "0.1.0"
-source = "git+https://github.com/va1erian/xui?rev=832c61f29419bf31a0518a47e050b15c97b316e3#832c61f29419bf31a0518a47e050b15c97b316e3"
+source = "git+https://github.com/va1erian/xui?rev=c8961f988b713ecd832e106bce4d6de7a10a0ac8#c8961f988b713ecd832e106bce4d6de7a10a0ac8"
 dependencies = [
  "serde",
  "serde_json",

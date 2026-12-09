@@ -26,7 +26,7 @@ launcher = { path = "../launcher", default-features = false }
 natives-ui = { path = "../natives-ui" }
 # The same revision as LazyOS's `xui-app` and LazyVM's `xui-bind`, so one
 # `xui_core` links.
-xui-canvas = { git = "https://github.com/va1erian/xui", rev = "832c61f29419bf31a0518a47e050b15c97b316e3", default-features = false }
+xui-canvas = { git = "https://github.com/va1erian/xui", rev = "c8961f988b713ecd832e106bce4d6de7a10a0ac8", default-features = false }
 xui-app = { path = "../../build/lazyos-checkout/xui-app" }
 # Messenger for `lazy.msg` (src/messenger.rs): the syscalls and the parcel
 # codec, from the same checkout.

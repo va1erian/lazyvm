@@ -12,11 +12,11 @@ workspace = true
 # Every xui crate stays at the revision LazyOS's `xui-app` pins, so one
 # `xui_core` links on LazyOS (docs/ui.md, "Backends").
 [dependencies]
-xui-core = { git = "https://github.com/va1erian/xui", rev = "832c61f29419bf31a0518a47e050b15c97b316e3" }
-xui-canvas = { git = "https://github.com/va1erian/xui", rev = "832c61f29419bf31a0518a47e050b15c97b316e3", default-features = false }
+xui-core = { git = "https://github.com/va1erian/xui", rev = "c8961f988b713ecd832e106bce4d6de7a10a0ac8" }
+xui-canvas = { git = "https://github.com/va1erian/xui", rev = "c8961f988b713ecd832e106bce4d6de7a10a0ac8", default-features = false }
 # `lazy.ui.RichText`, the editor a word processor needs (docs/ui.md,
 # "RichText"); its JSON format needs `serde`.
-xui-rich-text = { git = "https://github.com/va1erian/xui", rev = "832c61f29419bf31a0518a47e050b15c97b316e3", optional = true, features = ["serde"] }
+xui-rich-text = { git = "https://github.com/va1erian/xui", rev = "c8961f988b713ecd832e106bce4d6de7a10a0ac8", optional = true, features = ["serde"] }
 
 [features]
 default = ["rich-text"]

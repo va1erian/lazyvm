@@ -16,8 +16,8 @@ workspace = true
 # workspace member, it builds to nothing. Same xui revision as `xui-bind`
 # (docs/ui.md).
 [target.'cfg(windows)'.dependencies]
-xui-core = { git = "https://github.com/va1erian/xui", rev = "832c61f29419bf31a0518a47e050b15c97b316e3", optional = true }
-xui-canvas = { git = "https://github.com/va1erian/xui", rev = "832c61f29419bf31a0518a47e050b15c97b316e3", default-features = false, features = ["winit-backend"], optional = true }
+xui-core = { git = "https://github.com/va1erian/xui", rev = "c8961f988b713ecd832e106bce4d6de7a10a0ac8", optional = true }
+xui-canvas = { git = "https://github.com/va1erian/xui", rev = "c8961f988b713ecd832e106bce4d6de7a10a0ac8", default-features = false, features = ["winit-backend"], optional = true }
 # MessageBoxW for the uncaught-exception box; the version winit already links.
 windows-sys = { version = "0.52", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
 
