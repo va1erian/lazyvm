@@ -362,7 +362,7 @@ Not done: channel objects on LazyOS, the cross-language `ServeEcho`,
       `os.lazy.echo` it registers in the kernel. Serving landed here too, as
       `EchoCall` serves; S10-03 keeps channel objects, `Caller` checks and
       `Ui.run`.
-- [ ] S10-03 Serving and callbacks (msg.md section 5): `publish`, `Caller`,
+- [x] S10-03 Serving and callbacks (msg.md section 5): `publish`, `Caller`,
       dispatch with LazyOS's errnos, faults, replies that come later,
       `Channel<I>` as events objects on both sides, `Listeners` and the
       listeners' `stopListening`/`whenStopped`, and stopping published
@@ -370,14 +370,16 @@ Not done: channel objects on LazyOS, the cross-language `ServeEcho`,
       Check: `ServeEcho` (a Siesta client of a Java service and a Java client
       of a Siesta service), `LateReply`, `Events` (a listener, a peer that
       goes away), `Faults`, both; on LazyOS a second process calls an
-      `app.test.echo` the first serves.
+      `app.test.echo` the first serves. Amended by the owner (2026-12-09):
+      on LazyOS `Toasts` stands in for `Events`, since only interfaces
+      LazyOS declares may carry a channel there.
       Needs: S10-02.
-      Status (2026-12-09): all built. On Windows every `lazy.msg` test
+      Done (2026-12-09): all built. On Windows every `lazy.msg` test
       passes. In LazyOS `ServeEcho`, `LateReply`, `Faults`, `UiServe` and
       `Toasts` pass. `Events` cannot run there: its `.midl` is an app's, and
       the kernel lets only LazyOS's own interfaces carry a channel, so
-      `Toasts` (the same cases over `os.lazy.notify`) stands in for it, an
-      amendment the owner has to accept. The two-process run is
+      `Toasts` (the same cases over `os.lazy.notify`) stands in for it, as
+      the owner accepted. The two-process run is
       `TwoProcesses` (`NEEDS: lazyos-msg`, `BESIDE: serve`): LazyOS's
       fixture starts the serving process in the background (a command line
       ending in `&`) and the client calls its `app.test.echo`; both
