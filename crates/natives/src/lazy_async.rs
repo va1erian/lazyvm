@@ -71,7 +71,9 @@ pub fn register(vm: &mut Vm) {
     );
     vm.register_native(REACTOR, "msgPair0", "()J", |vm, _| {
         let made = vm.blocking(messenger::pair);
-        Ok(Some(Value::Long(handle_or_errno(made.map_err(io_failure)?))))
+        Ok(Some(Value::Long(handle_or_errno(
+            made.map_err(io_failure)?,
+        ))))
     });
     vm.register_native(REACTOR, "msgListen0", "(JJ)V", |_, a| {
         let r = Request::Listen {
