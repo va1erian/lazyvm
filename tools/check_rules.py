@@ -135,13 +135,32 @@ def leaks(path: Path) -> list[int]:
     hidden = re.compile(r"\blazy\.internal\b|\b(" + "|".join(sorted(internal_names(text, local)) or ["$^"]) + r")\b")
     lines = text.splitlines()
     found = []
+    # One entry per open brace: whether it opened a public interface's body, where a member
+    # needs no modifier to be public (JLS 9.4).
+    blocks: list[bool] = []
     for i, line in enumerate(lines):
-        # The signature: what precedes the body or the initialiser. An override's is its
-        # supertype's, checked where that is declared.
-        signature = re.split(r"[{=]", line, maxsplit=1)[0]
+        code = line.strip()
+        if code.startswith(("*", "/*", "//")):
+            continue
+        in_interface = bool(blocks) and blocks[-1]
+        bare = in_interface and code and not code.startswith(("@", "}", "return", "static {"))
         override = i > 0 and lines[i - 1].strip() == "@Override"
-        if MEMBER.match(line) and not override and hidden.search(signature):
-            found.append(i + 1)
+        if (MEMBER.match(line) or bare) and not override:
+            # The signature: what precedes the body or the initialiser, over as many lines as
+            # its parentheses take. An override's is its supertype's, checked where declared.
+            signature, j = line, i
+            while signature.count("(") > signature.count(")") and j + 1 < len(lines):
+                j += 1
+                signature += " " + lines[j]
+            if hidden.search(re.split(r"[{=]", signature, maxsplit=1)[0]):
+                found.append(i + 1)
+        head = line.split("{", 1)[0]
+        for _ in range(line.count("{")):
+            blocks.append(bool(re.search(r"\binterface\b", head)) and ("public" in head or in_interface))
+            head = ""
+        for _ in range(line.count("}")):
+            if blocks:
+                blocks.pop()
     return found
 
 
