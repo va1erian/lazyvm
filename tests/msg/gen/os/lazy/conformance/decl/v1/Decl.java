@@ -26,8 +26,8 @@ public final class Decl {
         return new Decl(client.within(millis));
     }
 
-    /** Serves {@code server} under {@code name}; a name already served fails with EEXIST. */
-    public static lazy.msg.Registration serve(String name, DeclServer server) {
+    /** Publishes {@code server} under {@code name}; a name already served fails with EEXIST. */
+    public static lazy.msg.Published publish(String name, DeclServer server) {
         Wire.need(server, "server");
         return lazy.internal.msg.Server.serve(name, INTERFACE, DeclCodec.INTERFACE_ID,
                 call -> DeclCodec.dispatch(server, call));
@@ -37,12 +37,6 @@ public final class Decl {
         return client.call(0xa186445ec166d00fL, DeclCodec.M_WATCH, "Watch",
                 lazy.internal.msg.Client.NEVER, false, false,
                 w -> DeclCodec.writeWatchArgs(w, prefix, events), DeclCodec::readWatchReply);
-    }
-
-    public CompletionStage<Void> share(long len, lazy.msg.Buffer pixels) {
-        return client.call(0xa186445ec166d00fL, DeclCodec.M_SHARE, "Share",
-                lazy.internal.msg.Client.NEVER, false, false,
-                w -> DeclCodec.writeShareArgs(w, len, pixels), DeclCodec::readShareReply);
     }
 
     public CompletionStage<Void> kick(long ring) {

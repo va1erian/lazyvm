@@ -26,20 +26,11 @@ public final class Objects {
         return new Objects(client.within(millis));
     }
 
-    /** Serves {@code server} under {@code name}; a name already served fails with EEXIST. */
-    public static lazy.msg.Registration serve(String name, ObjectsServer server) {
+    /** Publishes {@code server} under {@code name}; a name already served fails with EEXIST. */
+    public static lazy.msg.Published publish(String name, ObjectsServer server) {
         Wire.need(server, "server");
         return lazy.internal.msg.Server.serve(name, INTERFACE, ObjectsCodec.INTERFACE_ID,
                 call -> ObjectsCodec.dispatch(server, call));
-    }
-
-    /**
-     * A top-level buffer, then a struct holding a channel and a nested buffer.
-     */
-    public CompletionStage<Boolean> configure(long surface, lazy.msg.Buffer pixels, Config config) {
-        return client.call(0x3fbad00478336bc7L, ObjectsCodec.M_CONFIGURE, "Configure",
-                lazy.internal.msg.Client.NEVER, false, false,
-                w -> ObjectsCodec.writeConfigureArgs(w, surface, pixels, config), ObjectsCodec::readConfigureReply);
     }
 
     public CompletionStage<Void> notify(long ring) {

@@ -30,7 +30,7 @@ public class Events {
 
     public static void main(String[] args) throws Exception {
         Store store = new Store();
-        Registration reg = Demo.serve(store);
+        Published reg = Demo.publish(store);
         Demo demo = Demo.connect();
         Printer printer = new Printer();
         demo.watch("", printer).toCompletableFuture().get();
@@ -43,8 +43,8 @@ public class Events {
         });
         stopped.get();
         SEEN.await();
-        CompletableFuture<Void> closed = Peer.of(printer).closed().toCompletableFuture();
-        Peer.of(printer).close();
+        CompletableFuture<Void> closed = printer.whenStopped().toCompletableFuture();
+        printer.stopListening();
         closed.get();
         demo.put("c", "3").toCompletableFuture().get();
         System.out.println("closed; a later put sends nothing");
@@ -56,12 +56,7 @@ public class Events {
         } catch (java.util.concurrent.ExecutionException e) {
             System.out.println("watch with no service: " + e.getCause().getMessage());
         }
-        try {
-            Peer.of(lost);
-            System.out.println("its channel is still open");
-        } catch (IllegalArgumentException e) {
-            System.out.println("its channel was closed");
-        }
-        reg.close();
+        System.out.println(lost.whenStopped().toCompletableFuture().isDone() ? "its channel was closed" : "its channel is still open");
+        reg.stop();
     }
 }

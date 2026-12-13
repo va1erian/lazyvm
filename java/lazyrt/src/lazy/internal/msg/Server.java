@@ -5,9 +5,10 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executor;
 import java.util.function.BiConsumer;
+import lazy.internal.Homes;
 import lazy.internal.Reactor;
 import lazy.msg.MessengerException;
-import lazy.msg.Registration;
+import lazy.msg.Published;
 
 /**
  * Serving a name (docs/msg.md section 5): each request runs the generated dispatch on the home
@@ -46,7 +47,7 @@ public final class Server {
     private Server() {}
 
     /** Serves {@code name} as {@code iface}; a name already served fails with EEXIST. */
-    public static Registration serve(String name, String iface, long ifaceId, Dispatch dispatch) {
+    public static Published serve(String name, String iface, long ifaceId, Dispatch dispatch) {
         if (name == null || name.isEmpty()) throw new IllegalArgumentException("no service name");
         Executor home = Calls.home();
         Object token;
@@ -55,7 +56,10 @@ public final class Server {
         } catch (Wire.Failure f) {
             throw new UncheckedIOException(new MessengerException(name, f.errno, f.getMessage(), "", null, null));
         }
-        return new Served(name, token, Reactor.hold());
+        Served served = new Served(name, token, Reactor.hold());
+        // A name served from the UI thread goes when Ui.run returns, as its subscriptions do.
+        Homes.adopt(served.closer);
+        return served;
     }
 
     /** Wraps a method's value as the reply {@code write} encodes; one that does not encode is EIO. */
@@ -89,6 +93,7 @@ public final class Server {
             stage = failed;
         } finally {
             Calls.leave();
+            in.releaseUnclaimed();
         }
         stage.whenComplete((w, t) -> {
             if (in.oneway) {
@@ -99,10 +104,13 @@ public final class Server {
         });
     }
 
-    private static final class Served implements Registration {
+    private static final class Served implements Published {
         private final String name;
         private final Object token;
         private final Runnable release;
+        /** What its home runs when Ui.run returns; the same as {@link #stop}. */
+        final Runnable closer = this::stop;
+        private boolean closed;
 
         Served(String name, Object token, Runnable release) {
             this.name = name;
@@ -116,8 +124,13 @@ public final class Server {
         }
 
         @Override
-        public void close() {
+        public void stop() {
+            synchronized (this) {
+                if (closed) return;
+                closed = true;
+            }
             Broker.get().unregister(token);
+            Homes.release(closer);
             release.run();
         }
     }

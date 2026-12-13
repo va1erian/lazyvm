@@ -12,18 +12,18 @@ public final class DemoTopics {
      * A key changed; `value` is absent when it was removed.
      */
     public static lazy.msg.Topic<Change> appTestChanged(String key) {
-        return new lazy.msg.Topic<>(TopicNames.name("app/test/changed/+", key), lazy.msg.Qos.BUFFERED, false, DemoCodec.TOPIC_APP_TEST_CHANGED);
+        return TopicAccess.topic(TopicNames.name("app/test/changed/+", key), lazy.msg.Qos.BUFFERED, false, DemoCodec.TOPIC_APP_TEST_CHANGED);
     }
 
     /** `app/test/changed/{key}` with a null value for any segment: a wildcard. */
     public static lazy.msg.TopicFilter<Change> appTestChangedFilter(String key) {
-        return new lazy.msg.TopicFilter<>(TopicNames.filter("app/test/changed/+", key), lazy.msg.Qos.BUFFERED, DemoCodec.TOPIC_APP_TEST_CHANGED);
+        return TopicAccess.filter(TopicNames.filter("app/test/changed/+", key), lazy.msg.Qos.BUFFERED, DemoCodec.TOPIC_APP_TEST_CHANGED);
     }
 
     /**
      * The store's state, kept for late subscribers.
      */
     public static lazy.msg.Topic<Kind> appTestState() {
-        return new lazy.msg.Topic<>(TopicNames.name("app/test/state"), lazy.msg.Qos.LATEST, true, DemoCodec.TOPIC_APP_TEST_STATE);
+        return TopicAccess.topic(TopicNames.name("app/test/state"), lazy.msg.Qos.LATEST, true, DemoCodec.TOPIC_APP_TEST_STATE);
     }
 }

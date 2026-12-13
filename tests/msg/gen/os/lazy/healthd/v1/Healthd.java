@@ -38,13 +38,13 @@ public final class Healthd {
         return new Healthd(client.within(millis));
     }
 
-    /** Serves {@code server} as os.lazy.healthd. */
-    public static lazy.msg.Registration serve(HealthdServer server) {
-        return serve(SERVICE, server);
+    /** Publishes {@code server} as os.lazy.healthd, until it is stopped or the program (or Ui.run) ends. */
+    public static lazy.msg.Published publish(HealthdServer server) {
+        return publish(SERVICE, server);
     }
 
-    /** Serves {@code server} under {@code name}; a name already served fails with EEXIST. */
-    public static lazy.msg.Registration serve(String name, HealthdServer server) {
+    /** Publishes {@code server} under {@code name}; a name already served fails with EEXIST. */
+    public static lazy.msg.Published publish(String name, HealthdServer server) {
         Wire.need(server, "server");
         return lazy.internal.msg.Server.serve(name, INTERFACE, HealthdCodec.INTERFACE_ID,
                 call -> HealthdCodec.dispatch(server, call));

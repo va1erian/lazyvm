@@ -176,7 +176,7 @@ public final class NotifyCodec {
     }
 
     public static void writeListenArgs(WireWriter w, os.lazy.notify.events.v1.EventsListener events) {
-        w.handle(1, Listeners.local(Wire.need(events, "events"), os.lazy.notify.events.v1.EventsCodec::deliver));
+        w.handle(1, Channels.local(Wire.need(events, "events"), os.lazy.notify.events.v1.EventsCodec::deliver));
     }
 
     public static Object[] readListenArgs(WireReader r) {

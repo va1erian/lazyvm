@@ -1,0 +1,18 @@
+folders follow the home: true
+temp set: true
+refused: not an app id: 
+refused: not an app id: .
+refused: not an app id: ..
+refused: not an app id: a/b
+refused: not an app id: a\b
+refused: not an app id: café
+refused: not an app id: null
+LAZYOS:LOCAL:PASS
+LAZYOS:LOCAL:PASS:détail second line and a tab
+LAZYOS:LOCAL:FAIL:why
+refused: a trace stage is upper case: lower
+refused: a trace stage is NAME or NAME:STEP: A::B
+refused: a trace stage is NAME or NAME:STEP: :A
+refused: a trace stage is NAME or NAME:STEP: A:
+refused: a trace stage is NAME or NAME:STEP: 
+refused: a trace stage is upper case: A B

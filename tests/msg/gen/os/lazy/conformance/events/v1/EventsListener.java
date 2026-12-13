@@ -12,4 +12,16 @@ public interface EventsListener {
      */
     void changed(String path);
 
+    /**
+     * Closes this listener's channel: a client stops receiving, a service stops sending, and
+     * the other side sees it go. Stopping twice does nothing.
+     */
+    default void stopListening() {
+        lazy.internal.msg.Channels.link(this).close();
+    }
+
+    /** Completes when this listener's channel closes, from either side. */
+    default CompletionStage<Void> whenStopped() {
+        return lazy.internal.msg.Channels.link(this).closed();
+    }
 }

@@ -16,11 +16,15 @@ Optional header lines in the source, before `package`:
                             `lazyos-net` only under `lazyos_test.py --net`;
                             `ui` runs on `lazyvm-ui` (lazy.ui, docs/ui.md);
                             `msg` runs on LazyOS's `lazyvm-ui` (Messenger, docs/msg.md),
-                            inside LazyOS only under `lazyos_test.py --msg`
+                            inside LazyOS only under `lazyos_test.py --msg`;
+                            `lazyos-msg` the same, but never outside LazyOS
+    // BESIDE: serve        inside LazyOS, the class is first started in the background with
+                            these arguments, its output judged against `<Name>.beside.out`
 """
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import sys
@@ -30,10 +34,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 # The `NEEDS:` of the tests that run on lazyvm-ui, which links xui and, on LazyOS, Messenger.
-UI_NEEDS = ("ui", "msg")
+UI_NEEDS = ("ui", "msg", "lazyos-msg")
 import javac  # noqa: E402
 import lazyrt  # noqa: E402
-from common import LAZYRT_CLASSES, MSG_GEN, TESTS_CLASSES, TESTS_SRC, die, java_sources  # noqa: E402
+from common import DIST, EXE, LAZYAPI_SRC, LAZYRT_CLASSES, MSG_GEN, ROOT, TESTS_CLASSES, TESTS_SRC, die, java_sources  # noqa: E402
 
 DEFAULT_TIMEOUT = 60
 TIMEOUT_MARK = "--- timeout"
@@ -50,10 +54,16 @@ class Test:
     timeout: int = DEFAULT_TIMEOUT
     needs: str = ""
     modern_oracle: bool = False
+    #: The arguments of the same class started beside it, or None (`BESIDE:`).
+    beside: list[str] | None = None
 
     @property
     def golden(self) -> Path:
         return self.source.with_suffix(".out")
+
+    @property
+    def beside_golden(self) -> Path:
+        return self.source.with_suffix(".beside.out")
 
     @property
     def name(self) -> str:
@@ -84,6 +94,8 @@ def parse_test(source: Path) -> Test:
             test.modern_oracle = True
         elif key == "NEEDS":
             test.needs = value.strip()
+        elif key == "BESIDE":
+            test.beside = value.split()
         elif key == "TIMEOUT":
             if not value.strip().isdigit():
                 die(f"{source}: TIMEOUT must be whole seconds, got {value.strip()!r}")
@@ -105,16 +117,40 @@ def build(tests: list[Test], rebuild_lazyrt: bool = True) -> None:
     """Build lazyrt, then compile every test against it, never the JDK."""
     if rebuild_lazyrt or not LAZYRT_CLASSES.is_dir():
         lazyrt.build()
-    javac.compile([t.source for t in tests], TESTS_CLASSES,
-                  bootclasspath=LAZYRT_CLASSES, sourcepath=[TESTS_SRC, MSG_GEN])
+    compile_siesta()
+    javac.compile([t.source for t in tests], TESTS_CLASSES, bootclasspath=LAZYRT_CLASSES,
+                  classpath=[TESTS_CLASSES], sourcepath=[TESTS_SRC, MSG_GEN, LAZYAPI_SRC])
     copy_resources()
+
+
+def api_sources() -> list[Path]:
+    """What lazy-api.jar holds, for the tests: the generated classes of the IDLs they use
+    (tests/msg/gen) and `lazy.os`."""
+    return java_sources(MSG_GEN) + java_sources(LAZYAPI_SRC)
+
+
+def compile_siesta() -> None:
+    """The Siesta halves of tests (`tests/java/**/*.sie`, docs/msg.md section 9), compiled by
+    siestac into the test classes first, so a Java test can call them. They see the class
+    library and the generated Messenger classes, never the Java tests."""
+    sources = sorted(TESTS_SRC.rglob("*.sie"))
+    if not sources:
+        return
+    javac.compile(api_sources(), TESTS_CLASSES, bootclasspath=LAZYRT_CLASSES)
+    if subprocess.run(["cargo", "build", "-q", "-p", "siesta"]).returncode != 0:
+        die("cargo build -p siesta failed")
+    siestac = ROOT / "target" / "debug" / f"siestac{EXE}"
+    cp = os.pathsep.join([str(DIST / "lazyrt.jar"), str(TESTS_CLASSES)])
+    done = subprocess.run([str(siestac), "-cp", cp, "-d", str(TESTS_CLASSES), *map(str, sources)])
+    if done.returncode != 0:
+        die("siestac failed")
 
 
 def copy_resources() -> None:
     """Every file under tests/java that is not a source or a golden is a
     resource of its package and goes next to the classes."""
     for path in TESTS_SRC.rglob("*"):
-        if path.is_file() and path.suffix not in (".java", ".out", ".md"):
+        if path.is_file() and path.suffix not in (".java", ".sie", ".out", ".md"):
             target = TESTS_CLASSES / path.relative_to(TESTS_SRC)
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(path, target)

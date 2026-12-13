@@ -1,0 +1,4 @@
+serving app.test.echo
+store: poked bye
+server: the caller was uid 0
+server: stopped

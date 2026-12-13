@@ -1,0 +1,6 @@
+java -> siesta get: siesta:java wrote this
+java -> siesta whoami: 0
+java -> siesta missing: NOT_FOUND app.test.demo.v1.Get: siesta has no missing (NotFound)
+siesta -> java get: siesta wrote this
+siesta -> java missing: NOT_FOUND app.test.demo.v1.Get: No value under that key. (NotFound)
+siesta -> java whoami: 0

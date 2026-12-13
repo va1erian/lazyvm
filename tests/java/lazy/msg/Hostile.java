@@ -3,6 +3,7 @@ package lazy.msg;
 import app.test.demo.v1.DemoCodec;
 import java.util.Arrays;
 import java.util.Collections;
+import lazy.internal.msg.Buffer;
 import lazy.internal.msg.Fault;
 import lazy.internal.msg.TopicNames;
 import lazy.internal.msg.Wire;

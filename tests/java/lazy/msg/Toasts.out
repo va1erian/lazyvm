@@ -1,0 +1,9 @@
+activated 1
+closed 1 reason 2
+activated 2
+closed 2 reason 2
+toasts 1 and 2
+the service saw the listener go; listeners left: 0
+the client saw the service close its listener
+listen with no service: os.lazy.notify.v1.Listen: no such service or name (ENOENT)
+its channel was closed

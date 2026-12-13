@@ -106,6 +106,7 @@ fn run(args: Vec<String>) -> ExitCode {
     if o.classpath.is_empty() {
         o.classpath = default_classpath();
     }
+    o.classpath = classfile::jar::with_installed_api(&o.classpath, &o.classpath);
     let mut sources = Vec::new();
     for path in &o.files {
         match std::fs::read_to_string(path) {

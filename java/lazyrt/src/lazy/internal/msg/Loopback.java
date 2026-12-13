@@ -20,7 +20,7 @@ import lazy.msg.Caller;
 final class Loopback implements Broker {
     static final Loopback INSTANCE = new Loopback();
     /** Every call here comes from this process, so it has one credential. */
-    private static final Caller SELF = new Caller(0, 0, 0, 0, 0, 1);
+    private static final Caller SELF = new Stamp(0, 0, 0, 0, 0, 1);
     private static final long PUBLISHER = 1;
 
     private final Map<String, Served> names = new HashMap<>();

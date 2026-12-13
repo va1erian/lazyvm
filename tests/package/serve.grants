@@ -1,0 +1,4 @@
+os.lazy.clipboard.v1
+os.lazy.healthd.v1
+publish:session/+/shared
+serves os.lazy.packagetest.store.v1

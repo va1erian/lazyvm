@@ -1,0 +1,67 @@
+// The Siesta half of ServeEcho (docs/msg.md section 9): a service written in Siesta, which a
+// Java client calls, and a Siesta client of the Java Store. tools/testlib.py compiles it with
+// siestac into the test classes before javac compiles ServeEcho.java.
+package lazy.msg;
+
+import app.test.demo.v1.*;
+import app.test.watch.v1.WatchListener;
+import java.util.HashMap;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.TimeUnit;
+import lazy.async.Loop;
+
+class SiestaNotes implements DemoServer {
+    HashMap<String, String> data = new HashMap<>();
+
+    async CompletionStage<String> get(String key) {
+        await Loop.delay(1, TimeUnit.MILLISECONDS);
+        if (!data.containsKey(key)) throw new DemoException(DemoError.NOT_FOUND, "siesta has no ${key}");
+        return "siesta:${data.get(key)}";
+    }
+
+    async CompletionStage<Void> put(String key, String value) {
+        data.put(key, value);
+    }
+
+    async CompletionStage<StatReply> stat(String key) {
+        return new StatReply().size(data.size()).kind(Kind.FILE);
+    }
+
+    async CompletionStage<Long> wait_(long millis) {
+        await Loop.delay(millis, TimeUnit.MILLISECONDS);
+        return millis;
+    }
+
+    async CompletionStage<Void> watch(String prefix, WatchListener events) {
+        events.changed(prefix, "seen by siesta");
+        events.gone();
+    }
+
+    async CompletionStage<Void> poke(String text) {
+        System.out.println("siesta poked ${text}");
+    }
+
+    async CompletionStage<Long> sum(SumArgs a) {
+        return (long) (a.a + a.b + a.c + a.d);
+    }
+
+    async CompletionStage<Long> whoami() {
+        return Caller.current().uid();
+    }
+}
+
+class SiestaClient {
+    /** Calls the Java service served as `name` and says what came back, line by line. */
+    async CompletionStage<String> run(String name) {
+        var store = Demo.connect(name);
+        await store.put("lang", "siesta wrote this");
+        var lines = "get: ${await store.get("lang")}";
+        try {
+            await store.get("missing");
+        } catch (DemoException e) {
+            lines = lines + "\nmissing: ${e.error()} ${e.getMessage()}";
+        }
+        lines = lines + "\nwhoami: ${await store.whoami()}";
+        return lines;
+    }
+}

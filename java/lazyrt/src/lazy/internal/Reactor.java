@@ -103,9 +103,35 @@ public final class Reactor {
      * (little-endian) and whether the request was queued.
      */
     public static CompletionStage<byte[]> call(String service, long iface, int method, byte[] body, boolean oneway,
-                                               long deadlineMillis) {
+                                               long deadlineMillis, long[] channels) {
         return operation((handle, payload) -> payload, null,
-                id -> msgCall0(id, service, iface, method, body, oneway, deadlineMillis));
+                id -> msgCall0(id, service, iface, method, body, oneway, deadlineMillis, channels));
+    }
+
+    /**
+     * Makes a channel pair for a listener a call carries, synchronously: the end this process
+     * keeps, or a negative errno. The other end moves with the call that names the kept one.
+     */
+    public static long pair() throws IOException {
+        return msgPair0();
+    }
+
+    /**
+     * Waits on {@code channel}: a kept end's next event ({@code platform::messenger::ChannelEvent}),
+     * or on a received end nothing until the peer goes away, which fails it.
+     */
+    public static CompletionStage<byte[]> listen(long channel) {
+        return operation((handle, payload) -> payload, null, id -> msgListen0(id, channel));
+    }
+
+    /** Sends one event on the received end {@code channel}; the answer comes once it is queued. */
+    public static CompletionStage<byte[]> emit(long channel, long iface, int method, byte[] body) {
+        return operation((handle, payload) -> payload, null, id -> msgEmit0(id, channel, iface, method, body));
+    }
+
+    /** Closes {@code channel}; its listen fails. */
+    public static void closeChannel(long channel) throws IOException {
+        msgClose0(channel);
     }
 
     /**
@@ -402,7 +428,11 @@ public final class Reactor {
     private static native void closeListener0(long id, long listener) throws IOException;
     private static native void abort0(long handle);
     private static native void msgCall0(long id, String service, long iface, int method, byte[] body, boolean oneway,
-                                        long deadlineMillis) throws IOException;
+                                        long deadlineMillis, long[] channels) throws IOException;
+    private static native long msgPair0() throws IOException;
+    private static native void msgListen0(long id, long channel) throws IOException;
+    private static native void msgEmit0(long id, long channel, long iface, int method, byte[] body) throws IOException;
+    private static native void msgClose0(long channel) throws IOException;
     private static native boolean msgAvailable0();
     private static native long msgServe0(String name, long iface, String ifaceName) throws IOException;
     private static native void msgReceive0(long id, long served) throws IOException;

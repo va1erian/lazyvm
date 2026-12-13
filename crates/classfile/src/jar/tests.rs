@@ -95,3 +95,25 @@ fn stored_refuses_too_many_entries() {
     assert!(stored(&entries, None).is_none());
     assert!(stored(&entries[1..], None).is_some());
 }
+
+#[test]
+fn an_installed_api_jar_ends_the_class_path() {
+    let dir = std::env::temp_dir().join(format!("lazyvm-api-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("temp dir: {e}"));
+    let rt = vec![dir.join("lazyrt.jar")];
+    let app = dir.join("app.jar");
+    let cp = vec![app.clone()];
+    assert_eq!(super::with_installed_api(&rt, &cp), cp);
+    std::fs::write(dir.join("lazy-api.jar"), b"").unwrap_or_else(|e| panic!("api jar: {e}"));
+    let api = dir.join("lazy-api.jar");
+    assert_eq!(
+        super::with_installed_api(&rt, &cp),
+        vec![app.clone(), api.clone()]
+    );
+    assert_eq!(
+        super::with_installed_api(&rt, &[api.clone(), app.clone()]),
+        vec![api, app]
+    );
+    assert_eq!(super::with_installed_api(&[dir.join("classes")], &cp), cp);
+    let _ = std::fs::remove_dir_all(&dir);
+}

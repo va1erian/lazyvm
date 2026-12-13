@@ -5,7 +5,7 @@ at the end). The S9-02 spike built the core of it for `samples/counter`
 ("Spike results"); S9-02 to S9-06 built the rest ("As built"), and LazyWriter
 was ported onto it ("Writer on LazyVM"). It was written against xui at
 `71dc3b5903ac94dba00466a6d6a00d69251beeab` and now builds against
-`832c61f29419bf31a0518a47e050b15c97b316e3`, the revision LazyOS's `xui-app`
+`c8961f988b713ecd832e106bce4d6de7a10a0ac8`, the revision LazyOS's `xui-app`
 pins, after reading its README, `docs/architecture.md`, `docs/widgets.md`,
 `docs/forms.md`, `docs/headless-screenshots.md`, `xui-core`'s `Backend`, `Ui`
 and `Canvas`, and `xui-canvas`'s `WinitBackend` and `OffscreenBackend`.

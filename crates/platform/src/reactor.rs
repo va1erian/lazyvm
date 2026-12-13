@@ -10,11 +10,12 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard, OnceLock, mpsc};
 use std::time::{Duration, Instant};
 
-use mio::{Events, Poll, Token, Waker};
+use mio::{Events, Poll, Token};
 
 use crate::messenger;
 use crate::net::{self, Net};
 use crate::timer;
+use crate::wake::Wake;
 
 const WAKE: Token = Token(0);
 /// It runs no bytecode and recurses nowhere, so a small stack will do.
@@ -73,7 +74,7 @@ pub(crate) enum Due {
 
 static REQUESTS: Mutex<Vec<Request>> = Mutex::new(Vec::new());
 static INBOX: OnceLock<(Mutex<Inbox>, Condvar)> = OnceLock::new();
-static WAKER: OnceLock<Result<Waker, String>> = OnceLock::new();
+static WAKER: OnceLock<Result<Wake, String>> = OnceLock::new();
 static WAKES: AtomicU64 = AtomicU64::new(0);
 /// A wake failed, so the requests queued behind it still need one.
 static WAKE_OWED: AtomicBool = AtomicBool::new(false);
@@ -143,21 +144,21 @@ pub fn wakes() -> u64 {
 /// The reactor's waker, starting the thread on first use. The thread makes
 /// its own `Poll` and `Waker`, so a platform whose threads do not share
 /// descriptors fails `Timers` instead of passing by accident.
-fn waker() -> io::Result<&'static Waker> {
+fn waker() -> io::Result<&'static Wake> {
     WAKER
         .get_or_init(start)
         .as_ref()
         .map_err(|e| io::Error::other(e.clone()))
 }
 
-fn start() -> Result<Waker, String> {
+fn start() -> Result<Wake, String> {
     let (sent, received) = mpsc::channel();
     std::thread::Builder::new()
         .name("lazy-reactor".into())
         .stack_size(STACK_BYTES)
         .spawn(move || {
             let setup = Poll::new().and_then(|poll| {
-                let waker = Waker::new(poll.registry(), WAKE)?;
+                let waker = Wake::new(poll.registry(), WAKE)?;
                 Ok((poll, waker))
             });
             match setup {
@@ -246,6 +247,12 @@ fn run(mut poll: Poll) {
             Err(_) => std::thread::sleep(POLL_RETRY),
         }
         WAKES.fetch_add(1, Ordering::Relaxed);
+        // Before the next turn takes the requests, so a later wake is kept.
+        if events.iter().any(|e| e.token() == WAKE)
+            && let Some(Ok(waker)) = WAKER.get()
+        {
+            waker.drain();
+        }
         for event in events.iter().filter(|e| e.token() != WAKE) {
             net.ready(event.token(), poll.registry(), &mut timers);
         }

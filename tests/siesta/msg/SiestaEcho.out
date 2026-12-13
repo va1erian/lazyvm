@@ -1,0 +1,6 @@
+serving app.test.siesta.echo
+hello hello hello
+notified: tick at 7
+alive: true
+nobody: ENOENT true
+stopped

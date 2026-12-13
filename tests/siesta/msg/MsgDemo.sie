@@ -1,4 +1,6 @@
 // NEEDS: lazyvm
+// NEEDS: not-lazyos (its listener crosses an app's interface, and LazyOS lets
+// only its own interfaces carry a channel; SiestaEcho runs there instead)
 // Messenger in Siesta (docs/msg.md): a service that implements the generated
 // server with async methods, and a client that awaits its calls, catches the
 // interface's own exception, passes a listener and subscribes with a trailing
@@ -14,6 +16,7 @@ import lazy.msg.*;
 
 class NoteStore implements DemoServer {
     HashMap<String, String> data = new HashMap<>();
+    public Listeners<WatchListener> watchers = new Listeners<>();
 
     async CompletionStage<String> get(String key) {
         var who = Caller.current();
@@ -24,6 +27,7 @@ class NoteStore implements DemoServer {
 
     async CompletionStage<Void> put(String key, String value) {
         data.put(key, value);
+        watchers.each { w -> w.changed(key, value); };
     }
 
     async CompletionStage<StatReply> stat(String key) {
@@ -36,6 +40,7 @@ class NoteStore implements DemoServer {
     }
 
     async CompletionStage<Void> watch(String prefix, WatchListener events) {
+        watchers.add(events);
         events.changed(prefix, "watched");
     }
 
@@ -64,7 +69,8 @@ class Seen implements WatchListener {
     }
 }
 
-var reg = Demo.serve(new NoteStore());
+var store = new NoteStore();
+var reg = Demo.publish(store);
 var demo = Demo.connect();
 await demo.put("greeting", "hello");
 System.out.println(await demo.get("greeting"));
@@ -86,15 +92,19 @@ try {
 }
 
 var first = new CompletableFuture<String>();
-await demo.watch("k", new Seen(first));
-System.out.println("listener: ${await first}");
+var seen = new Seen(first);
+await demo.watch("k", seen);
+System.out.println("listener: ${await first}, the store has ${store.watchers.size()} watcher");
+seen.stopListening();
+await seen.whenStopped();
+System.out.println("stopped listening; the store has ${store.watchers.size()} watchers");
 
 var got = new CompletableFuture<String>();
 var sub = DemoTopics.appTestChangedFilter(null).subscribe { e -> got.complete("${e.topic()} ${e.value().value}"); };
 await DemoTopics.appTestChanged("k").publish(new Change().key("k").value("v"));
 System.out.println("topic: ${await got}");
 sub.close();
-reg.close();
+reg.stop();
 try {
     await demo.whoami();
 } catch (MessengerException e) {

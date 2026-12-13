@@ -1,0 +1,70 @@
+// samples/siesta/healthwatch, LazyVM plan-2 S10's gate (docs/os.md): LazyOS's service
+// health in a list, a notification when a service stops being ok, and a service of its own,
+// app.org.lazyvm.healthwatch.status, that other apps (healthcheck, in Java) ask for a summary.
+import java.util.ArrayList;
+import java.util.List;
+import java.util.TreeMap;
+import java.util.concurrent.CompletionStage;
+import lazy.os.*;
+import lazy.ui.*;
+import os.lazy.healthd.v1.*;
+import org.lazyvm.healthwatch.status.v1.*;
+
+// The summary other apps get; it reads the rows on the UI thread, where they change.
+class Watch implements StatusServer {
+    public TreeMap<String, HealthRecord> rows = new TreeMap<>();
+
+    async CompletionStage<SummaryReply> summary() {
+        var failing = failing();
+        return new SummaryReply().watched(rows.size()).failing(failing.size())
+            .names(String.join(" ", failing));
+    }
+
+    public List<String> failing() {
+        var out = new ArrayList<String>();
+        for (var row : rows.values()) {
+            if (!row.status.equals("ok")) out.add(row.name);
+        }
+        return out;
+    }
+}
+
+var watch = new Watch();
+var list = Ui.list().column("Service", 160).column("Status", 90).column("Detail", 330);
+var status = Ui.statusBar("Waiting for healthd", "");
+
+// One service's row changed: show every row, and tell the user when one stops being ok.
+void changed(HealthRecord row) {
+    if (row.name.equals("summary")) return;  // healthd's aggregate, not a service
+    var before = watch.rows.put(row.name, row);
+    var wasOk = before == null || before.status.equals("ok");
+    if (wasOk && !row.status.equals("ok")) warn(row);
+    var cells = new ArrayList<String>();
+    for (var r : watch.rows.values()) {
+        cells.add(r.name);
+        cells.add(r.status);
+        cells.add(r.detail);
+    }
+    list.rows(cells.toArray(new String[0]));
+    var failing = watch.failing().size();
+    status.text(0, "${watch.rows.size()} services, ${failing} not ok");
+    Trace.pass("HEALTHWATCH:ROWS", "watched=${watch.rows.size()} failing=${failing}");
+}
+
+void warn(HealthRecord row) {
+    Notification.error("${row.name} is ${row.status}").body(row.detail).post()
+        .whenComplete { toast, e ->
+            if (e != null) Trace.fail("HEALTHWATCH:NOTIFY", "${row.name}: ${e.getMessage()}");
+            else Trace.pass("HEALTHWATCH:NOTIFY", "${row.name} id=${toast.id()}");
+        };
+}
+
+// On the UI thread once the window is up: the rows, the service, the line sessions look for.
+Ui.later {
+    HealthdTopics.systemHealthFilter(null).subscribe { e -> changed(e.value()); };
+    Status.publish(watch);
+    Trace.pass("HEALTHWATCH:UP", "serving app.org.lazyvm.healthwatch.status");
+};
+
+Ui.run(Ui.window("Health watch", 600, 360).content(
+    Ui.column().add(list.fill(1), status)));

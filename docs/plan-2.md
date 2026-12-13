@@ -322,7 +322,7 @@ Not done: channel objects on LazyOS, the cross-language `ServeEcho`,
 `tests/msg/gen` (with the tests' own `tests/msg/demo.midl`), refreshed by
 `tools/msg_gen.py --lazyos <checkout>`.
 
-- [ ] S10-01 `midlc --java` (LazyOS repo, LOS-03): per interface, the client
+- [x] S10-01 `midlc --java` (LazyOS repo, LOS-03): per interface, the client
       interface with `connect()` and `within(ms)`, `XxxServer`, the events
       type, `XxxError` and `XxxException`, structs, enums, argument and
       reply classes, topic accessors and the codec, from `service`,
@@ -334,6 +334,16 @@ Not done: channel objects on LazyOS, the cross-language `ServeEcho`,
       encodes and decodes every vector of LazyOS `idl/conformance/valid` to the
       corpus bytes; `siestac check` compiles a file importing every generated
       package of `lazy-api.jar` with no diagnostic.
+      Done (2026-12-09): `tools/lazy_api.py --lazyos <checkout>` generates
+      every `.midl` of LazyOS's `idl/` in one run (38 files, 414 classes in
+      53 packages), keeps runtime types out of their signatures
+      (`check_rules.leaks`), compiles them against lazyrt.jar into
+      `dist/lazy-api.jar` (713,349 bytes) and runs `siestac check` on a
+      file that imports every package and names every class: clean. LazyOS
+      builds no Java, so the jar is LazyVM's to build from a LazyOS
+      checkout; methods and structs that carry shared memory (`Buffer`,
+      `Ring`: webd views, input state, NIC rings, the clipboard's buffer
+      path) are left out of the classes.
 - [x] S10-02 Calling (msg.md sections 2, 4 and 7): first the label spike
       (the reactor thread resolves, calls and subscribes from a labelled app
       on LazyOS); then the transport seam in `crates/platform`, its LazyOS
@@ -352,21 +362,41 @@ Not done: channel objects on LazyOS, the cross-language `ServeEcho`,
       `os.lazy.echo` it registers in the kernel. Serving landed here too, as
       `EchoCall` serves; S10-03 keeps channel objects, `Caller` checks and
       `Ui.run`.
-- [ ] S10-03 Serving and callbacks (msg.md section 5): `serve`, `Caller`,
+- [x] S10-03 Serving and callbacks (msg.md section 5): `publish`, `Caller`,
       dispatch with LazyOS's errnos, faults, replies that come later,
-      `Channel<I>` as events objects on both sides, `Peer`, and closing
-      registrations with `Ui.run` and the program.
+      `Channel<I>` as events objects on both sides, `Listeners` and the
+      listeners' `stopListening`/`whenStopped`, and stopping published
+      services with `Ui.run` and the program.
       Check: `ServeEcho` (a Siesta client of a Java service and a Java client
       of a Siesta service), `LateReply`, `Events` (a listener, a peer that
       goes away), `Faults`, both; on LazyOS a second process calls an
-      `app.test.echo` the first serves.
+      `app.test.echo` the first serves. Amended by the owner (2026-12-09):
+      on LazyOS `Toasts` stands in for `Events`, since only interfaces
+      LazyOS declares may carry a channel there.
       Needs: S10-02.
-- [ ] S10-04 `lazy.os`: well-known paths, notifications (`os.lazy.notify.v1`
+      Done (2026-12-09): all built. On Windows every `lazy.msg` test
+      passes. In LazyOS `ServeEcho`, `LateReply`, `Faults`, `UiServe` and
+      `Toasts` pass. `Events` cannot run there: its `.midl` is an app's, and
+      the kernel lets only LazyOS's own interfaces carry a channel, so
+      `Toasts` (the same cases over `os.lazy.notify`) stands in for it, as
+      the owner accepted. The two-process run is
+      `TwoProcesses` (`NEEDS: lazyos-msg`, `BESIDE: serve`): LazyOS's
+      fixture starts the serving process in the background (a command line
+      ending in `&`) and the client calls its `app.test.echo`; both
+      outputs are judged, 11/11 in LazyOS.
+      The API was made smaller on the owner's request (2026-12-09): `publish`
+      returns a `Published`; `Peer`, `Registration`, `Buffer` and `Caller`'s
+      constructor left the API; `tools/check_rules.py` keeps `lazy.internal`
+      types out of every author-facing signature.
+- [x] S10-04 `lazy.os`: well-known paths, notifications (`os.lazy.notify.v1`
       through the generated client), the clipboard, `mimed` open-with, and
       `Trace.pass`.
       Check: `tests/java/lazy/os/*` on LazyOS.
       Needs: S10-02 (S10-03 for notification events).
-- [ ] S10-05 Packaging (LazyOS repo, LOS-04): the `LAZYOS_LAZYVM` build
+      Done (2026-12-13): `Local` and `Services` pass inside LazyOS, and the
+      gate's apps use notifications, `Trace.pass` and the paths on the
+      desktop. Opening a file with another app goes through `mimed`.
+- [x] S10-05 Packaging (LazyOS repo, LOS-04): the `LAZYOS_LAZYVM` build
       switch, a core package carrying `lazyvm`, `lazyrt.jar` and
       `lazy-api.jar`, a `.jar` MIME type that opens with LazyVM, and
       `tools/lazyvm/package.py --jar app.jar --out app.lzp`, which writes the
@@ -376,6 +406,19 @@ Not done: channel objects on LazyOS, the cross-language `ServeEcho`,
       Check: LazyOS `run_demo.py --lazyvm` boots and launches `samples/notes`
       from the launcher, with a screenshot; a `package.py` test finds the grants
       of a Java and a Siesta jar; the PR reports `lazy-api.jar`'s size.
+      Done (2026-12-13), with these deviations: the runtime (`lazyvm`,
+      `lazyvm-ui`, `lazyrt.jar`, `lazy-api.jar`) is staged into the image's
+      `/system/lazyvm` by `LAZYOS_LAZYVM` rather than shipped as a package,
+      since every app needs it and none may replace it; and `.jar` files open
+      with a runner package, `os.lazy.jarrun` ("Run with LazyVM"), whose jar
+      says `LazyVM-Run: argument`, so `lazyvm-ui` runs the opened jar under
+      the runner's label with only a window, the pointer and the keyboard.
+      Evidence: LazyOS's `tools/screenshot/examples/lazyvm_s10.json` session
+      launches Notes from the start menu and opens a `.jar` through `mimed`
+      (screenshots read); LazyOS's `tools/lazyvm/test_package.py` and
+      LazyVM's `tools/package_test.py` find the grants of Java and Siesta
+      jars; the GUI launcher's LazyVM switch is LOS-02's
+      (`test_catalog_lazyvm.py`). `lazy-api.jar` is 726,847 bytes.
 - [x] S10-06 Topics (msg.md section 6): `Topic`, `TopicFilter`, `subscribe`
       on the broker's doorbell, `publish`, retained values, QoS, decode
       failures skipped, closing with `Ui.run`.
@@ -397,11 +440,26 @@ Not done: channel objects on LazyOS, the cross-language `ServeEcho`,
       Check: `tools/siesta_test.py --filter msg` on Windows and LazyOS; the
       Writer prints to `os.lazy.print` on LazyOS, with a screenshot.
       Needs: S10-03, S10-06, S16-08.
+      Status (2026-12-13): the class path and `samples/siesta/echo` are done;
+      `siesta_test --filter msg` passes on Windows, and inside LazyOS
+      `SiestaEcho` passes (`MsgDemo` is `not-lazyos`, as `Events` is: its
+      listener crosses an app's interface). Open until S16-08's Writer
+      exists: its printing, and the theme, which LazyOS announces on
+      confd's `system/confd/changed/sys/ui/theme`.
 
 Gate: `samples/siesta/healthwatch`, written in Siesta, subscribes to
 `system/health/+`, shows it in a `lazy.ui` list, posts a notification on
 errors and serves `app.healthwatch.status`, which a Java client queries, on
 LazyOS.
+Gate passed (2026-12-13) in LazyOS's `lazyvm_s10.json` desktop session:
+Health watch lists the services, posts "gate is down" when a service is
+reported down, and Health check (Java) queries it ("23 services, 1 not ok:
+gate") and posts its own notification; screenshots read. Deviation awaiting
+the owner: the service is `app.org.lazyvm.healthwatch.status`, because LazyOS
+lets an app serve only names under its own id. Fixed on the way: the shell
+now finds an app installed after login whose calls come from another thread,
+and an idle Messenger app no longer takes a core (the reactor drains its
+waker, and a park with answers waiting does not sleep).
 
 ## S12. Explore: AWT on xui
 
@@ -715,6 +773,81 @@ started, and nothing is decided until the owner answers its section 9.
 Gate: `samples/siesta/writer` is built and bundled into one executable by
 `siestac bundle` alone, on Windows, and built by `siestac build` inside LazyOS.
 
+## S18. Proposed: a first group of LazyOS apps in Siesta
+
+Goal: five small LazyOS desktop apps, today Rust on xui, rewritten in Siesta
+on `lazy.ui` and `lazy.msg`, packaged by LazyOS's `tools/lazyvm/package.py`,
+and shipped in place of the Rust app in an image built with a switch, so the
+same session script drives either. The group was picked from a survey of
+LazyOS's `xui-app/src/bin` (2026-12-13) for small size, few Messenger
+interfaces and no shared memory; each port adds the `lazy.ui` or `lazy.os`
+piece it needs, proposed in [`siesta-apps.md`](siesta-apps.md) section 3.
+Proposed; the owner has not confirmed it.
+
+Rules for every port:
+- The Siesta app keeps the Rust app's window title, menu name, category and
+  behaviour; its evidence lines use `lazy.os.Trace` (`APP:STEP:PASS[:detail]`),
+  and the Rust app's session script is updated to the new lines in the same
+  LazyOS change, with the Rust app's own lines kept until it is retired.
+- It is packaged with `package.py --system-name os.lazy.<id>`; its grants are
+  derived, then compared with the Rust package's manifest. A grant the Rust
+  app has and the port does not need is dropped; one the port needs and the
+  Rust app lacks is a finding to explain.
+- The LazyOS side is a build switch, `LAZYOS_SIESTA_APPS=<id,...>`, with a
+  `run_demo.py` flag and a GUI control, that ships the Siesta package under the
+  core package's id instead of the Rust one (LazyOS's AGENTS.md, "Every
+  application must be launchable from both front ends").
+- "Both" means: on Windows, the app's model and window run headless under
+  `tools/siesta_test.py` (`NEEDS: ui`), against the loopback broker for its
+  Messenger calls; on LazyOS, its session script passes with the switch on,
+  with screenshots read and no `LABEL:DENY` for the app.
+- Size and speed are measured against the Rust app: the `.lzp` size, the time
+  from the launch click to the app's `UP` line, and idle CPU (LazyOS's
+  `PERF:CPU` lines; an idle app must not show up there).
+
+- [ ] S18-01 Counter (`xui-app/src/bin/counter.rs`, 115 lines): a label and a
+      button, no Messenger. The smoke test for the switch and the packaging.
+      Check: LazyOS `examples/xui_counter.json` with
+      `LAZYOS_SIESTA_APPS=counter`, its screenshot against the Rust app's.
+- [ ] S18-02 Calculator (`xui-app/crates/calc`, about 950 lines; the engine,
+      about 490, is pure logic and ports first, with its tests). Needs a grid
+      layout and keys beyond letters and digits.
+      Check: the engine's Rust tests ported to a Siesta test with the same
+      cases, both; `examples/xui_calc.json` (re-measured from `UI:WIDGET`
+      names, not pixels) on LazyOS.
+      Needs: `Ui.grid` and `Window.onKey` (siesta-apps.md section 3).
+- [ ] S18-03 Network status (`xui-app/src/bin/netstatus.rs` and
+      `src/net/wifimodel.rs`, about 760 lines plus `libs/trayclient`): a
+      windowless tray item over the `system/net/...` topics. The first resident
+      app and the first tray item on LazyVM.
+      Check: `examples/tray_applets.json` on LazyOS (`NETSTATUS:UP`, the
+      tooltip after a link change); the tray model headless on Windows against
+      topics published on the loopback broker.
+      Needs: `lazy.os.Tray` and the resident lifecycle (`os.lazy.init.app.v1`
+      watch, reopen, quit), both new in `lazy.os`; and in LazyOS, the tray
+      service matching a sender by its label as `notify` does, since a LazyVM
+      app calls from its reactor thread, not its main task.
+- [ ] S18-04 Volume (`xui-app/src/bin/volume.rs` and `volume/`, about 480
+      lines): a tray menu with radio items, mute and the wheel, over
+      `os.lazy.audio.mixer.v1` and `os.lazy.confd.v1`.
+      Check: `examples/volume_outputs.json` on LazyOS.
+      Needs: S18-03; tray menus with radio items and scroll events.
+- [ ] S18-05 Fabric monitor, names and topics (`xui-app/src/bin/fabricmon.rs`
+      and `fabricmon/`): tabs, sortable lists, a status bar and a one-second
+      refresh over `os.lazy.messenger.registry.v1` and `topics.v1`. The
+      fabric counters tab reads a syscall with no IDL and stays in Rust until
+      LazyOS publishes those counters through an interface.
+      Check: `examples/xui_fabricmon.json` (its names and topics steps) on
+      LazyOS; a list refresh keeps the selected row.
+      Needs: `ListView` sorting and a refresh that keeps the selection.
+
+Gate: an image with `LAZYOS_SIESTA_APPS=counter,calc,netstatus,volume,fabricmon`
+boots to a desktop where the five run from the start menu and the tray, each
+session script passes, no app shows in `PERF:CPU` while idle, and the report
+lists each app's size and start time against the Rust one. The system
+monitor (sysmon, over `sysmond`'s topics, with a drawn graph) is the next
+candidate.
+
 ## LazyOS-side work items
 
 These land in the LazyOS repo. Read its `AGENTS.md` and
@@ -727,6 +860,7 @@ These land in the LazyOS repo. Read its `AGENTS.md` and
       grant and launcher entry for `lazyvm-ui` apps (like any xui app), plus
       a `--lazyvm-ui` demo.
 - [ ] LOS-03 `midlc --java` and `lazy-api.jar` (S10-01).
-- [ ] LOS-04 The core package, MIME type and app packaging (S10-05).
+- [x] LOS-04 The core package, MIME type and app packaging (S10-05); the
+      runtime is staged rather than packaged, see S10-05.
 - [ ] LOS-05 Proposed (S17-05): a `libs/fhs` path for `siestac`'s jar store,
       and `siestac` as a developer tool whose package may use the network.

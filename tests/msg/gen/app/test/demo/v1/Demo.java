@@ -32,13 +32,13 @@ public final class Demo {
         return new Demo(client.within(millis));
     }
 
-    /** Serves {@code server} as app.test.demo. */
-    public static lazy.msg.Registration serve(DemoServer server) {
-        return serve(SERVICE, server);
+    /** Publishes {@code server} as app.test.demo, until it is stopped or the program (or Ui.run) ends. */
+    public static lazy.msg.Published publish(DemoServer server) {
+        return publish(SERVICE, server);
     }
 
-    /** Serves {@code server} under {@code name}; a name already served fails with EEXIST. */
-    public static lazy.msg.Registration serve(String name, DemoServer server) {
+    /** Publishes {@code server} under {@code name}; a name already served fails with EEXIST. */
+    public static lazy.msg.Published publish(String name, DemoServer server) {
         Wire.need(server, "server");
         return lazy.internal.msg.Server.serve(name, INTERFACE, DemoCodec.INTERFACE_ID,
                 call -> DemoCodec.dispatch(server, call));

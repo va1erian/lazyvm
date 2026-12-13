@@ -26,8 +26,8 @@ public final class Events {
         return new Events(client.within(millis));
     }
 
-    /** Serves {@code server} under {@code name}; a name already served fails with EEXIST. */
-    public static lazy.msg.Registration serve(String name, EventsServer server) {
+    /** Publishes {@code server} under {@code name}; a name already served fails with EEXIST. */
+    public static lazy.msg.Published publish(String name, EventsServer server) {
         Wire.need(server, "server");
         return lazy.internal.msg.Server.serve(name, INTERFACE, EventsCodec.INTERFACE_ID,
                 call -> EventsCodec.dispatch(server, call));

@@ -15,12 +15,12 @@ public final class ConfdTopics {
      * retained: a change is an event, not state.
      */
     public static lazy.msg.Topic<Change> systemConfdChanged(String path) {
-        return new lazy.msg.Topic<>(TopicNames.name("system/confd/changed/#", path), lazy.msg.Qos.LATEST, false, ConfdCodec.TOPIC_SYSTEM_CONFD_CHANGED);
+        return TopicAccess.topic(TopicNames.name("system/confd/changed/#", path), lazy.msg.Qos.LATEST, false, ConfdCodec.TOPIC_SYSTEM_CONFD_CHANGED);
     }
 
     /** `system/confd/changed/{path...}` with a null value for any segment: a wildcard. */
     public static lazy.msg.TopicFilter<Change> systemConfdChangedFilter(String path) {
-        return new lazy.msg.TopicFilter<>(TopicNames.filter("system/confd/changed/#", path), lazy.msg.Qos.LATEST, ConfdCodec.TOPIC_SYSTEM_CONFD_CHANGED);
+        return TopicAccess.filter(TopicNames.filter("system/confd/changed/#", path), lazy.msg.Qos.LATEST, ConfdCodec.TOPIC_SYSTEM_CONFD_CHANGED);
     }
 
     /**
@@ -30,11 +30,11 @@ public final class ConfdTopics {
      * may read the key). The payload's `path` is the full key. Not retained.
      */
     public static lazy.msg.Topic<Change> userConfdChanged(String uid, String path) {
-        return new lazy.msg.Topic<>(TopicNames.name("user/+/confd/changed/#", uid, path), lazy.msg.Qos.LATEST, false, ConfdCodec.TOPIC_USER_CONFD_CHANGED);
+        return TopicAccess.topic(TopicNames.name("user/+/confd/changed/#", uid, path), lazy.msg.Qos.LATEST, false, ConfdCodec.TOPIC_USER_CONFD_CHANGED);
     }
 
     /** `user/{uid}/confd/changed/{path...}` with a null value for any segment: a wildcard. */
     public static lazy.msg.TopicFilter<Change> userConfdChangedFilter(String uid, String path) {
-        return new lazy.msg.TopicFilter<>(TopicNames.filter("user/+/confd/changed/#", uid, path), lazy.msg.Qos.LATEST, ConfdCodec.TOPIC_USER_CONFD_CHANGED);
+        return TopicAccess.filter(TopicNames.filter("user/+/confd/changed/#", uid, path), lazy.msg.Qos.LATEST, ConfdCodec.TOPIC_USER_CONFD_CHANGED);
     }
 }

@@ -16,6 +16,7 @@ use libmessenger::errno::{EAGAIN, ENOENT, EPIPE, ETIMEDOUT};
 use libmessenger::{MAX_PARCEL_BYTES, flags};
 use platform::messenger::{Answer, Call, Request, Transport};
 
+use crate::channels::Channels;
 use crate::serve::Served;
 use crate::topics::Topics;
 
@@ -38,6 +39,8 @@ pub struct Kernel {
     pub(crate) served: Served,
     /// The topics it follows.
     topics: Topics,
+    /// The channel ends it holds.
+    channels: Channels,
     pub(crate) reply: Vec<u8>,
     pub(crate) done: Vec<(u64, Answer)>,
     /// What the last park reported: the endpoints it named and the ready
@@ -53,6 +56,7 @@ pub fn factory() -> Option<Box<dyn Transport>> {
         dropped: Vec::new(),
         served: Served::default(),
         topics: Topics::default(),
+        channels: Channels::default(),
         reply: vec![0; MAX_PARCEL_BYTES],
         done: Vec::new(),
         rung: None,
@@ -60,6 +64,17 @@ pub fn factory() -> Option<Box<dyn Transport>> {
 }
 
 impl Kernel {
+    /// The wait slots names, subscriptions and channel ends take: one
+    /// `wait` names at most [`msg::WAIT_MAX_ENDPOINTS`] endpoints, and none
+    /// is left unwatched, so past that each is refused with `ENOSPC`.
+    fn slots(&self) -> usize {
+        self.served.len() + self.topics.len() + self.channels.slots()
+    }
+
+    fn free(&self) -> usize {
+        msg::WAIT_MAX_ENDPOINTS.saturating_sub(self.slots())
+    }
+
     fn handle(&mut self, name: &str) -> Result<u64, i64> {
         if let Some(&handle) = self.handles.get(name) {
             return Ok(handle);
@@ -117,9 +132,17 @@ impl Kernel {
 
 impl Transport for Kernel {
     fn park(&mut self, fd: i32, timeout: Option<Duration>) {
+        // Some requests are answered as they are taken (an unserve, an emit,
+        // a call that failed to start): nothing will ring for those, so the
+        // reactor must not sleep before it posts them.
+        if !self.done.is_empty() {
+            self.rung = Some((Vec::new(), 0));
+            return;
+        }
         let flags = msg::WAIT_CALLS | msg::wait_fd(fd as u32);
         let mut words = self.served.waiting();
         words.extend(self.topics.waiting());
+        words.extend(self.channels.waiting());
         // An interrupted or failed wait only costs a turn of the loop, which
         // then looks at everything.
         let ready = match self.topics.bound(timeout) {
@@ -149,13 +172,33 @@ impl Transport for Kernel {
                 interface_name,
                 done,
             } => {
-                let taken = self.topics.len();
+                let taken = self.slots() - self.served.len();
                 // A caller that stopped waiting needs no answer.
                 let _ = done.send(self.served.serve(name, interface, &interface_name, taken));
             }
             Request::Subscribe { filter, done } => {
-                let _ = done.send(self.topics.subscribe(&filter, self.served.len()));
+                let taken = self.slots() - self.topics.len();
+                let _ = done.send(self.topics.subscribe(&filter, taken));
             }
+            Request::Pair { done } => {
+                let free = self.free();
+                let _ = done.send(self.channels.pair(free));
+            }
+            Request::Listen { id, channel } => {
+                let free = self.free();
+                self.channels.listen(id, channel, free, &mut self.done)
+            }
+            Request::Emit {
+                id,
+                channel,
+                interface,
+                method,
+                body,
+            } => {
+                let answer = self.channels.emit(channel, interface, method, body);
+                self.done.push((id, answer));
+            }
+            Request::Close { channel } => self.channels.close(channel, &mut self.done),
             Request::Next { id, subscription } => {
                 self.topics.next(id, subscription, &mut self.done)
             }
@@ -189,6 +232,7 @@ impl Transport for Kernel {
         }
         self.served.cancel(id);
         self.topics.cancel(id);
+        self.channels.cancel(id);
     }
 
     /// Looks only where the park says something happened: the calls when
@@ -198,13 +242,16 @@ impl Transport for Kernel {
         let calls = rung
             .as_ref()
             .is_none_or(|(_, mask)| mask & msg::CALLS_READY != 0);
-        if calls && (!self.pending.is_empty() || !self.dropped.is_empty()) {
+        // Drained even with no call pending: a doorbell left rung (a call
+        // withdrawn and already consumed) would end every park at once.
+        if calls {
             self.check_all();
         }
         let endpoints = match &rung {
             None => {
                 let mut all = self.served.waiting();
                 all.extend(self.topics.waiting());
+                all.extend(self.channels.waiting());
                 all
             }
             Some((words, mask)) => {
@@ -215,8 +262,16 @@ impl Transport for Kernel {
                 ready.map(|(_, &endpoint)| endpoint).collect()
             }
         };
-        self.served
+        // Channel events and hang-ups first: a listener closed before a
+        // later request must be gone when that request is served.
+        self.channels
             .take(&endpoints, &mut self.reply, &mut self.done);
+        self.served.take(
+            &endpoints,
+            &mut self.reply,
+            &mut self.channels,
+            &mut self.done,
+        );
         self.topics.take(&endpoints, &mut self.done);
         std::mem::take(&mut self.done)
     }
@@ -229,11 +284,16 @@ impl Kernel {
             Ok(handle) => handle,
             Err(code) => return self.fail(call.id, &call.service, code, false),
         };
+        let objects = match self.channels.objects(&call.objects) {
+            Ok(objects) => objects,
+            Err(code) => return self.fail(call.id, &call.service, code, false),
+        };
         let mut bits = flags::ALLOW_NESTED;
         if call.oneway {
             bits |= flags::ONE_WAY;
         }
-        let request = parcel::request(call.interface, call.method, bits, call.body);
+        let mut request = parcel::request(call.interface, call.method, bits, call.body);
+        request.objects = objects;
         let sent = if call.oneway {
             parcel::send(handle, &request).map(|()| None)
         } else {
@@ -243,6 +303,11 @@ impl Kernel {
                 })
                 .map(Some)
         };
+        // A request the kernel refused moved nothing (its declared-object
+        // gate checks before any handle moves); a queued one moved its ends.
+        if sent.is_ok() {
+            self.channels.moved(&call.objects, &mut self.done);
+        }
         match sent {
             Ok(None) => self.done.push((call.id, Answer::Reply(Vec::new()))),
             Ok(Some(txn)) => {

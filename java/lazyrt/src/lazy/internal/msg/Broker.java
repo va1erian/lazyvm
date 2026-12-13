@@ -101,6 +101,9 @@ public interface Broker {
 
         /** Answers it; ignored for a {@code oneway}, and after the first. */
         public abstract void reply(byte[] body);
+
+        /** Once it was dispatched: lets go of the objects it brought that no decoder claimed. */
+        public void releaseUnclaimed() {}
     }
 
     /** One topic event as the broker delivers it, payload still encoded. */

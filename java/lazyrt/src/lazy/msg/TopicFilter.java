@@ -1,6 +1,7 @@
 package lazy.msg;
 
 import java.util.function.Consumer;
+import lazy.internal.msg.TopicAccess;
 import lazy.internal.msg.Topics;
 
 /**
@@ -12,8 +13,22 @@ public class TopicFilter<T> {
     private final Qos qos;
     private final Topics.Codec<T> codec;
 
-    /** For generated code: the filter, its declared QoS and the payload codec. */
-    public TopicFilter(String filter, Qos qos, Topics.Codec<T> codec) {
+    static {
+        TopicAccess.set(new TopicAccess.Ops() {
+            @Override
+            public <T> Topic<T> topic(String name, Qos qos, boolean retained, Topics.Codec<T> codec) {
+                return new Topic<>(name, qos, retained, codec);
+            }
+
+            @Override
+            public <T> TopicFilter<T> filter(String filter, Qos qos, Topics.Codec<T> codec) {
+                return new TopicFilter<>(filter, qos, codec);
+            }
+        });
+    }
+
+    /** The filter, its declared QoS and the payload codec (TopicAccess). */
+    TopicFilter(String filter, Qos qos, Topics.Codec<T> codec) {
         this.filter = filter;
         this.qos = qos;
         this.codec = codec;

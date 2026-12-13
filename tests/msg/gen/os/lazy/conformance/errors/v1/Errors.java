@@ -23,8 +23,8 @@ public final class Errors {
         return new Errors(client.within(millis));
     }
 
-    /** Serves {@code server} under {@code name}; a name already served fails with EEXIST. */
-    public static lazy.msg.Registration serve(String name, ErrorsServer server) {
+    /** Publishes {@code server} under {@code name}; a name already served fails with EEXIST. */
+    public static lazy.msg.Published publish(String name, ErrorsServer server) {
         Wire.need(server, "server");
         return lazy.internal.msg.Server.serve(name, INTERFACE, ErrorsCodec.INTERFACE_ID,
                 call -> ErrorsCodec.dispatch(server, call));

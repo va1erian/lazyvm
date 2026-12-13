@@ -1,6 +1,6 @@
 """The Siesta suite (docs/siesta.md section 10).
 
-    python tools/siesta_test.py [--filter text] [--bless] [--no-unit]
+    python tools/siesta_test.py [--filter text] [--bless] [--no-unit] [--lazyos <checkout>]
 
 A test is `tests/siesta/<area>/<Name>.sie`; its top level is class `<Name>`.
 Each is compiled once by `siestac` and run on LazyVM, whose transcript must
@@ -16,6 +16,7 @@ own classes, so `lazy.*` code written in Java (`lazy.async.Loop.home`) is
 there. A test whose first lines say `// NEEDS: lazyvm` uses LazyVM's natives
 (the loop) and runs on LazyVM only, against a reviewed golden; one saying
 `// NEEDS: ui` drives `lazy.ui` headless and runs on `lazyvm-ui` only.
+`// NEEDS: not-lazyos` keeps a test out of `--lazyos`, as `testlib`'s marker does.
 
 A program of several files is a folder `tests/siesta/<area>/<Name>/`: its
 `<Name>.sie` holds `main` and is given to siestac first, the other `.sie`
@@ -30,6 +31,9 @@ filter `projects`.
 
 The Rust tests that need `dist/lazyrt.jar` (`cargo test -p siesta --
 --ignored`) run first, after the jar is built, unless `--no-unit`.
+
+`--lazyos <LazyOS checkout>` runs the chosen tests inside a LazyOS boot instead
+(`tools/siesta_lazyos.py`): the msg tests through LazyOS's own Messenger.
 """
 
 from __future__ import annotations
@@ -45,7 +49,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import javac  # noqa: E402
 import lazyrt  # noqa: E402
 import siesta_projects  # noqa: E402
-from common import BUILD, DIST, EXE, LAZYRT_CLASSES, MSG_GEN, ROOT, cargo_build_launcher, die, java_sources, lazyvm_exe  # noqa: E402
+from common import BUILD, DIST, EXE, LAZYRT_CLASSES, ROOT, cargo_build_launcher, die, lazyvm_exe  # noqa: E402
+import testlib  # noqa: E402
 from testlib import transcript  # noqa: E402
 
 TESTS = ROOT / "tests" / "siesta"
@@ -83,7 +88,7 @@ def ui_vm() -> Path:
 def msg_classes() -> Path:
     """The generated Messenger classes the msg tests use (tests/msg/gen), compiled once."""
     out = OUT / "msg-gen"
-    javac.compile(java_sources(MSG_GEN), out, bootclasspath=LAZYRT_CLASSES)
+    javac.compile(testlib.api_sources(), out, bootclasspath=LAZYRT_CLASSES)
     return out
 
 
@@ -157,6 +162,7 @@ def main() -> None:
     ap.add_argument("--filter", default="")
     ap.add_argument("--bless", action="store_true")
     ap.add_argument("--no-unit", action="store_true")
+    ap.add_argument("--lazyos", type=Path, help="run inside a boot of this LazyOS checkout")
     args = ap.parse_args()
 
     lazyrt.build()
@@ -170,10 +176,13 @@ def main() -> None:
     if java is None:
         print("note: no Java 8 oracle; checking LazyVM against the goldens only")
 
-    results = [(src.relative_to(TESTS).as_posix(), run_one(src, vm, java, args.bless))
-               for src in sorted(p for p in TESTS.rglob("*.sie")
-                                 if args.filter in str(p.relative_to(TESTS)) and not program_part(p)
-                                 and p.relative_to(TESTS).parts[0] != "projects")]
+    tests = sorted(p for p in TESTS.rglob("*.sie")
+                   if args.filter in str(p.relative_to(TESTS)) and not program_part(p)
+                   and p.relative_to(TESTS).parts[0] != "projects")
+    if args.lazyos is not None:
+        import siesta_lazyos
+        sys.exit(1 if siesta_lazyos.run(args.lazyos, tests, TESTS) else 0)
+    results = [(src.relative_to(TESTS).as_posix(), run_one(src, vm, java, args.bless)) for src in tests]
     if "projects".startswith(args.filter) or args.filter.startswith("projects"):
         results += siesta_projects.run_all(siestac(release=True), vm, java)
     failed = 0

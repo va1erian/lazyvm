@@ -163,10 +163,13 @@ public final class Client {
             }
         }
 
-        /** A request never queued is sent again; one a dead peer took, only when {@code retry=safe}. */
+        /**
+         * A request never queued is sent again; one a dead peer took, only when {@code retry=safe}
+         * and it carried no channel, since its channels went with that peer.
+         */
         private void failed(int errno, boolean delivered) {
             if (result.isDone()) return;
-            if (!resent && errno == Errno.EPIPE && (safe || !delivered)) {
+            if (!resent && errno == Errno.EPIPE && (safe && objects.isEmpty() || !delivered)) {
                 resent = true;
                 send();
                 return;
@@ -180,7 +183,7 @@ public final class Client {
          * call made for its listeners. An end forwarded from another call belongs to that one.
          */
         private void closeOwnChannels() {
-            for (Object o : objects) Listeners.closeIfLocal(o);
+            for (Object o : objects) Channels.closeIfLocal(o);
         }
     }
 }

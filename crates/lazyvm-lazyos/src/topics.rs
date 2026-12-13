@@ -209,8 +209,13 @@ impl Topics {
         }
     }
 
-    /// One `NextEvent` for `bell`'s subscription. An empty answer re-arms its
-    /// bell; a busy broker is tried again soon.
+    /// One `NextEvent` for `bell`'s subscription. An empty answer, or a poll
+    /// that timed out, means the queue is empty: the reactor parks on the bell,
+    /// which the broker re-arms (and rings, should an event have been queued
+    /// after all) when it finds the poll gone (LazyOS `messengerd/reply.rs`).
+    /// Taking a timed-out poll for a busy broker would pull every
+    /// [`BUSY_RETRY`] for as long as the queue stays empty. A busy broker
+    /// (EAGAIN) re-arms nothing, so it is tried again soon.
     fn pull(&mut self, bell: u64, done: &mut Vec<(u64, Answer)>) {
         // A subscription was made through the broker, so both are there.
         let (Some(broker), Some(sub)) = (&self.broker, self.subs.get_mut(&bell)) else {
@@ -218,6 +223,10 @@ impl Topics {
         };
         let answer = match broker.next_event_within(sub.id, Deadline::Poll) {
             Ok(event) if event.topic.is_empty() => {
+                sub.unread = false;
+                return;
+            }
+            Err(e) if e.is_timeout() => {
                 sub.unread = false;
                 return;
             }
@@ -230,7 +239,7 @@ impl Topics {
                 }
                 .encode(),
             ),
-            Err(e) if e.is_timeout() || e.code() == -EAGAIN => {
+            Err(e) if e.code() == -EAGAIN => {
                 self.busy = true;
                 return;
             }

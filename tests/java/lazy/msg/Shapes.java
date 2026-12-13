@@ -12,7 +12,7 @@ import java.util.concurrent.ExecutionException;
  */
 public class Shapes {
     public static void main(String[] args) throws Exception {
-        Registration reg = Demo.serve(new Store());
+        Published reg = Demo.publish(new Store());
         Demo demo = Demo.connect();
         demo.put("readme", "hello").toCompletableFuture().get();
         System.out.println(show(demo.stat("readme")));
@@ -24,7 +24,7 @@ public class Shapes {
         System.out.println(show(demo.within(20).wait_(2000)));
         System.out.println(show(demo.whoami()));
         System.out.println("poke: " + show(demo.poke("hi")));
-        reg.close();
+        reg.stop();
     }
 
     static String show(CompletionStage<?> stage) throws InterruptedException {

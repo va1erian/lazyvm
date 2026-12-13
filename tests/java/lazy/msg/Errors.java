@@ -19,7 +19,7 @@ import lazy.internal.msg.WireReader;
  */
 public class Errors {
     public static void main(String[] args) throws Exception {
-        Registration reg = Demo.serve(new Store());
+        Published reg = Demo.publish(new Store());
         Demo demo = Demo.connect();
         for (String key : new String[] {"missing", "busy", "locked", "boom", "null"}) {
             System.out.println(key + ": " + describe(demo.get(key)));
@@ -28,7 +28,7 @@ public class Errors {
         System.out.println("unknown method: " + raw(DemoCodec.INTERFACE_ID, 999_999, new byte[0]));
         System.out.println("wrong interface: " + raw(1L, DemoCodec.M_GET, new byte[0]));
         System.out.println("bad body: " + raw(DemoCodec.INTERFACE_ID, DemoCodec.M_GET, new byte[] {1, 2, 3}));
-        reg.close();
+        reg.stop();
     }
 
     static String describe(CompletionStage<?> stage) throws InterruptedException {

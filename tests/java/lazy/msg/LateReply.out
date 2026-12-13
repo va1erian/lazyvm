@@ -1,0 +1,8 @@
+service: holding get later
+put x answered; the get is still held: true
+service: answering the held get later
+held get: at last
+service: holding get later2
+service: answering the held get later2
+after the abandoned get: 2
+held through close: app.test.demo.v1.Wait: peer went away (EPIPE) errno=32

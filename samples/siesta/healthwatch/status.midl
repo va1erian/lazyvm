@@ -1,0 +1,12 @@
+// healthwatch's own interface (plan-2 S10's gate, docs/os.md). An app labelled
+// app:org.lazyvm.healthwatch may advertise only interfaces of its own domain and serve
+// them only under its own app.org.lazyvm.healthwatch.<name> names (LazyOS's kernel).
+
+service "app.org.lazyvm.healthwatch.status" implements org.lazyvm.healthwatch.status.v1;
+
+/// What healthwatch sees of LazyOS's services, for other apps.
+interface org.lazyvm.healthwatch.status.v1 {
+    default deadline=2s;
+    /// How many services it has seen, how many are not `ok`, and those, by name.
+    method Summary() -> (watched: U32 = 1, failing: U32 = 2, names: String = 3);
+}

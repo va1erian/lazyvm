@@ -7,8 +7,8 @@ import lazy.internal.msg.Topics;
 public final class Topic<T> extends TopicFilter<T> {
     private final boolean retained;
 
-    /** For generated code: the concrete name, the declared QoS and retention, the payload codec. */
-    public Topic(String name, Qos qos, boolean retained, Topics.Codec<T> codec) {
+    /** The concrete name, the declared QoS and retention, the payload codec (TopicAccess). */
+    Topic(String name, Qos qos, boolean retained, Topics.Codec<T> codec) {
         super(name, qos, codec);
         this.retained = retained;
     }

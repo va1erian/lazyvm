@@ -1,0 +1,4 @@
+client: reached app.test.echo in another process, as uid 0
+client: get from = the client
+client: 1+2+3+4 = 10
+client: done

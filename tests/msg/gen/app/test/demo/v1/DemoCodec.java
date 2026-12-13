@@ -202,7 +202,7 @@ public final class DemoCodec {
 
     public static void writeWatchArgs(WireWriter w, String prefix, app.test.watch.v1.WatchListener events) {
         w.string(1, Wire.need(prefix, "prefix"));
-        w.handle(2, Listeners.local(Wire.need(events, "events"), app.test.watch.v1.WatchCodec::deliver));
+        w.handle(2, Channels.local(Wire.need(events, "events"), app.test.watch.v1.WatchCodec::deliver));
     }
 
     public static Object[] readWatchArgs(WireReader r) {

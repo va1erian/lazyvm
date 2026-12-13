@@ -241,5 +241,27 @@ pub fn manifest_attributes(text: &str) -> Result<Vec<(String, String)>, String> 
     Ok(out)
 }
 
+/// `classpath` with LazyOS's `lazy-api.jar` last, when a `lazyrt.jar` in `libs` has that jar
+/// beside it (an installed LazyVM, docs/os.md). The launcher and `siestac` both use it, so
+/// a program compiles and runs against the installed API without naming it, and a class it
+/// brings itself is found first.
+pub fn with_installed_api(
+    libs: &[std::path::PathBuf],
+    classpath: &[std::path::PathBuf],
+) -> Vec<std::path::PathBuf> {
+    let mut path = classpath.to_vec();
+    let api = libs
+        .iter()
+        .filter(|p| p.file_name().is_some_and(|n| n == "lazyrt.jar"))
+        .filter_map(|p| p.parent().map(|dir| dir.join("lazy-api.jar")))
+        .find(|api| api.is_file());
+    if let Some(api) = api
+        && !path.contains(&api)
+    {
+        path.push(api);
+    }
+    path
+}
+
 #[cfg(test)]
 mod tests;

@@ -24,8 +24,8 @@ from common import ROOT, TESTS_SRC, die  # noqa: E402
 
 GEN = ROOT / "tests" / "msg" / "gen"
 CONFORMANCE = TESTS_SRC / "lazy" / "msg" / "Conformance.java"
-# The LazyOS interfaces the tests call, serve or subscribe to, and the tests' own.
-IDLS = ["echo.midl", "notify.midl", "confd.midl", "healthd.midl"]
+# The LazyOS interfaces the tests and `lazy.os` call, serve or subscribe to, and the tests' own.
+IDLS = ["echo.midl", "notify.midl", "confd.midl", "healthd.midl", "clipboard.midl", "mimed.midl"]
 DEMO = ROOT / "tests" / "msg" / "demo.midl"
 
 

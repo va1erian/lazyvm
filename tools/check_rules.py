@@ -6,6 +6,9 @@
 * No tracked .rs, .py or .java file is over 500 lines.
 * Every `unsafe` block, fn or impl in Rust has a `// SAFETY:` comment within
   the three lines above it.
+* No public or default member of `lazy.msg`, or of a class `midlc --java`
+  generated other than a codec, names a `lazy.internal` type (docs/msg.md
+  section 3): authors see plain types only.
 
     python tools/check_rules.py [--lazyos ../lazyos] [--sync]
 
@@ -104,6 +107,83 @@ def check_safety(files: list[Path]) -> list[str]:
     return errors
 
 
+# What authors see of Messenger: the API, and the generated classes but their codecs; and
+# `lazy.os`, which must not show the generated Messenger types either (the owner's rule,
+# 2026-12-09: no messenger object reaches a program through it).
+AUTHOR_FACING = ("java/lazyrt/src/lazy/msg/", "tests/msg/gen/", "java/lazyapi/src/lazy/os/")
+MEMBER = re.compile(r"^\s*(public|protected|default)\s")
+INTERNAL = ROOT / "java" / "lazyrt" / "src"
+# Each hidden package root, with the sources its wildcard imports expand from.
+RUNTIME = {"lazy.internal": INTERNAL}
+MESSENGER = {**RUNTIME, "os.lazy": ROOT / "tests" / "msg" / "gen"}
+
+
+def hidden_names(text: str, local: set[str], roots: dict[str, Path]) -> set[str]:
+    """The simple names a file imports from the packages under `roots`, wildcards expanded. A
+    type of the file's own package (`local`) shadows a wildcard import (JLS 6.4.1)."""
+    prefixes = "|".join(re.escape(p) for p in roots)
+    names = set()
+    for line in text.splitlines():
+        m = re.match(r"^import\s+((" + prefixes + r")\.[\w.]+?)(\.\*)?;", line)
+        if m and m.group(3):
+            source = roots[m.group(2)] / m.group(1).replace(".", "/")
+            names |= {f.stem for f in source.glob("*.java")} - local
+        elif m:
+            names.add(m.group(1).rsplit(".", 1)[1])
+    return names
+
+
+def leaks(path: Path, roots: dict[str, Path] = RUNTIME) -> list[int]:
+    """The lines (from 1) of the Java source `path` whose author-facing signature names a type
+    of a package under `roots`, by its qualified or its imported simple name."""
+    text = path.read_text(encoding="utf-8")
+    local = {p.stem for p in path.parent.glob("*.java")}
+    qualified = "|".join(re.escape(p) for p in roots)
+    simple = "|".join(sorted(hidden_names(text, local, roots)) or ["$^"])
+    hidden = re.compile(r"\b(" + qualified + r")\b|\b(" + simple + r")\b")
+    lines = text.splitlines()
+    found = []
+    # One entry per open brace: whether it opened a public interface's body, where a member
+    # needs no modifier to be public (JLS 9.4).
+    blocks: list[bool] = []
+    for i, line in enumerate(lines):
+        code = line.strip()
+        if code.startswith(("*", "/*", "//")):
+            continue
+        in_interface = bool(blocks) and blocks[-1]
+        bare = in_interface and code and not code.startswith(("@", "}", "return", "static {"))
+        override = i > 0 and lines[i - 1].strip() == "@Override"
+        if (MEMBER.match(line) or bare) and not override:
+            # The signature: what precedes the body or the initialiser, over as many lines as
+            # its parentheses take. An override's is its supertype's, checked where declared.
+            signature, j = line, i
+            while signature.count("(") > signature.count(")") and j + 1 < len(lines):
+                j += 1
+                signature += " " + lines[j]
+            if hidden.search(re.split(r"[{=]", signature, maxsplit=1)[0]):
+                found.append(i + 1)
+        head = line.split("{", 1)[0]
+        for _ in range(line.count("{")):
+            blocks.append(bool(re.search(r"\binterface\b", head)) and ("public" in head or in_interface))
+            head = ""
+        for _ in range(line.count("}")):
+            if blocks:
+                blocks.pop()
+    return found
+
+
+def check_author_facing(files: list[Path]) -> list[str]:
+    errors = []
+    for path in files:
+        rel = path.relative_to(ROOT).as_posix()
+        if path.suffix != ".java" or not rel.startswith(AUTHOR_FACING) or path.stem.endswith("Codec"):
+            continue
+        roots = MESSENGER if rel.startswith("java/lazyapi/") else RUNTIME
+        for line in leaks(path, roots):
+            errors.append(f"{rel}:{line}: an author-facing signature names a {' or '.join(roots)} type")
+    return errors
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--lazyos", type=Path, help="a LazyOS checkout to compare too")
@@ -113,6 +193,7 @@ def main() -> None:
     if args.sync:
         sync_blocks(files, args.lazyos)
     errors = check_blocks(files, args.lazyos) + check_lengths(files) + check_safety(files)
+    errors += check_author_facing(files)
     for error in errors:
         print(error)
     print(f"check_rules: {'FAIL' if errors else 'PASS'} ({len(files)} files)")

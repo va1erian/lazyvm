@@ -23,6 +23,7 @@ mod lang_throwable;
 mod lazy_async;
 mod lazy_gfx;
 mod lazy_gfx_draw;
+mod lazy_os;
 mod math;
 mod real_path;
 mod reflect;
@@ -50,6 +51,7 @@ pub fn register_all(vm: &mut Vm) {
     lazy_async::register(vm);
     lazy_gfx::register(vm);
     lazy_gfx_draw::register(vm);
+    lazy_os::register(vm);
     files::register(vm);
     file_attrs::register(vm);
     reflect::register(vm);
