@@ -10,7 +10,9 @@ language of LazyRAD (section 11); `async`/`await` make LazyOS's
 asynchronous APIs read like blocking code
 ([`siesta-async.md`](siesta-async.md)); and the features that shorten
 `lazy.ui` and Messenger apps, with a proposed `lazy.msg`, are in
-[`siesta-apps.md`](siesta-apps.md). It is a proposal: nothing here is
+[`siesta-apps.md`](siesta-apps.md). Two later proposals build on it:
+methods that read like statements ([`siesta-dsl.md`](siesta-dsl.md)) and
+projects with dependencies ([`siesta-build.md`](siesta-build.md)). It is a proposal: nothing here is
 decided until the owner confirms it in [`decisions.md`](decisions.md), and
 the stage it implies is S16 in [`plan-2.md`](plan-2.md).
 
