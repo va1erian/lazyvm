@@ -7,7 +7,11 @@ lines, the clipboard, opening a file with its app, and notifications
 
 It is built on the classes `midlc --java` generates from LazyOS's IDL, so it
 ships in `lazy-api.jar` with them, not in `lazyrt.jar`
-([`msg.md`](msg.md) section 8). Its source is `java/lazyapi/src/lazy/os/`.
+([`msg.md`](msg.md) section 8). Where `lazy-api.jar` is installed beside
+`lazyrt.jar` (LazyOS's `/system/lazyvm/lib`), `lazyvm` and `siestac` put it
+last on every program's class path (`classfile::jar::with_installed_api`), so
+a program compiles and runs against it without naming it, and a class the
+program brings itself wins. Its source is `java/lazyapi/src/lazy/os/`.
 Nothing in it shows a Messenger type: no client, codec, channel or generated
 struct appears in a signature, and `tools/check_rules.py` fails the build if
 one does. A failure is a `lazy.msg.MessengerException` with its errno, as
@@ -30,7 +34,9 @@ toast.onAction { label -> save(); };
 Nothing is created.
 
 - On LazyOS the home is `HOME`, which LazyOS sets for every app it starts in
-  a session. The desktop and each app's data folder are under it, named by
+  a session. A program with no home (LazyVM's test boot is no login session)
+  gets an `IllegalStateException` from `home()`, `desktop()` and `appData()`,
+  never a made-up path. The desktop and each app's data folder are under it, named by
   LazyOS's layout (`fhs`: `Desktop`, `.apps/<app id>`), and temp is `/tmp`.
   `lazyvm-ui` installs that layout (`platform::os`, from LazyOS's `fhs`
   crate), so no LazyOS path is written in LazyVM.
@@ -83,6 +89,21 @@ handlers run on the home of the thread that made it. The shell decides who
 may post: an app LazyOS started in the user's session whose package lists
 `os.lazy.notify.v1` (S10-05 writes that grant from the jar); anything else is
 refused with `EACCES`.
+
+## Packaging and serving other apps
+
+LazyOS's `tools/lazyvm/package.py --jar app.jar --system-name <id> --out
+app.lzp` writes the package's grants from the jar's calls into generated
+classes, directly or through `lazy.os` (LazyOS `docs/agents/lazyvm.md`).
+`tools/msg_app.py` builds a Java or Siesta app with interfaces of its own (a
+`.midl` beside its sources), whose generated classes go into its jar.
+
+An installed app may serve only interfaces of its own domain,
+`<system_name>.<name>.vN`, under `app.<system_name>.<name>`; `package.py`
+refuses anything else, and another app that lists the interface may resolve
+that name (LazyOS's `pkgstore`). `samples/siesta/healthwatch` serves
+`org.lazyvm.healthwatch.status.v1` that way, and `samples/healthcheck` calls
+it. User packages may not use `os.lazy.*` ids, which belong to the image.
 
 ## Checks
 
