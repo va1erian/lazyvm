@@ -12,6 +12,7 @@ pub mod reactor;
 mod resolver;
 pub mod tcp;
 pub mod timer;
+mod wake;
 pub mod wtf;
 
 use std::ffi::OsString;

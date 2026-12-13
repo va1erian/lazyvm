@@ -16,7 +16,7 @@ public final class Jarrun {
                 ? "Open a .jar file from Files to run it on LazyVM."
                 : given + " is not a .jar file.";
         Ui.later(() -> Trace.pass("JARRUN:UP", given == null ? "no jar" : "not a jar"));
-        Ui.run(window("Run with LazyVM", 420, 150).content(
+        Ui.run(window("Run with LazyVM", 520, 150).content(
             column().padding(16).gap(10).add(
                 label(why),
                 label("It runs with the runner's own rights: a window, the keyboard and the mouse."),

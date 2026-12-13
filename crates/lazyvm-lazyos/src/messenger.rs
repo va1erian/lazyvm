@@ -235,7 +235,9 @@ impl Transport for Kernel {
         let calls = rung
             .as_ref()
             .is_none_or(|(_, mask)| mask & msg::CALLS_READY != 0);
-        if calls && (!self.pending.is_empty() || !self.dropped.is_empty()) {
+        // Drained even with no call pending: a doorbell left rung (a call
+        // withdrawn and already consumed) would end every park at once.
+        if calls {
             self.check_all();
         }
         let endpoints = match &rung {
