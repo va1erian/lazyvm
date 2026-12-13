@@ -10,6 +10,7 @@ checks never write into `tests/`. There:
   given a signature file and a service file, and locked with `siestac add`.
   `app/run.out` is what `siestac run -- project` prints.
 - `cycle/a` and `cycle/b` depend on each other.
+- `clash` and its dependency `shared` both have a `src/text.sie`.
 
 Each check returns a problem, or None when it passed.
 """
@@ -245,6 +246,11 @@ def run_all(siestac: Path, vm: Path, java: str | None) -> list[tuple[str, str | 
         ("cycle refused", lambda: refused(siestac, WORK / "one" / "cycle" / "a", ["build"],
                                           "dependency cycle")),
         ("repositories refused", lambda: refused(siestac, app, ["add", "org.x:y:1.0"], "S17-05")),
+        ("two classes of one name refused", lambda: refused(siestac, WORK / "one" / "clash", ["build"],
+                                                            "Text.class", "differ")),
+        ("adding itself refused", lambda: refused(siestac, app, ["add", "."], "cycle")),
+        ("a filter matching no test refused", lambda: refused(siestac, app, ["test", "nomatch"],
+                                                              "no test matches")),
         ("new", lambda: check_new(siestac)),
         ("add writes siesta.toml", lambda: check_add_writes(siestac)),
         ("compile errors name the file", lambda: check_diagnostics(siestac)),

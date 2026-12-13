@@ -15,30 +15,35 @@ const SIGNATURE_SUFFIXES: [&str; 4] = [".SF", ".RSA", ".DSA", ".EC"];
 
 #[derive(Default)]
 pub struct Entries {
-    files: BTreeMap<String, Vec<u8>>,
+    /// Each entry's bytes, and where its first copy came from.
+    files: BTreeMap<String, (Vec<u8>, String)>,
 }
 
 impl Entries {
-    /// Adds an entry unless one of its name is there already: the first
-    /// entry on the class path wins, as it would on a class path of jars.
-    /// Service files are the exception: they are joined, or `ServiceLoader`
-    /// would see only the first jar's providers.
-    pub fn add(&mut self, name: &str, data: Vec<u8>) {
+    /// Adds an entry from `origin` unless one of its name is there already:
+    /// the first entry on the class path wins, as it would on a class path
+    /// of jars. Two exceptions. Service files are joined, or `ServiceLoader`
+    /// would see only the first jar's providers. And two different classes
+    /// of one name are an error: keeping one would leave the other's callers
+    /// to fail at run time (two projects with a `words.sie` both make `Words`).
+    pub fn add(&mut self, name: &str, data: Vec<u8>, origin: &str) -> Result<(), String> {
         if skipped(name) {
-            return;
+            return Ok(());
         }
         match self.files.get_mut(name) {
             None => {
-                self.files.insert(name.to_string(), data);
+                self.files
+                    .insert(name.to_string(), (data, origin.to_string()));
             }
-            Some(have) if name.starts_with(SERVICES) => {
-                if !have.is_empty() && !have.ends_with(b"\n") {
-                    have.push(b'\n');
-                }
-                have.extend_from_slice(&data);
+            Some((have, _)) if name.starts_with(SERVICES) => join_lines(have, &data),
+            Some((have, first)) if is_code(name) && *have != data => {
+                return Err(format!(
+                    "{name} is in both {first} and {origin}, and they differ: rename one of them"
+                ));
             }
             Some(_) => {}
         }
+        Ok(())
     }
 
     /// Adds every file entry of the jar `bytes`; `label` names it in errors.
@@ -52,7 +57,7 @@ impl Entries {
                 .read(name)
                 .map_err(|e| format!("{label}: {}", e.message))?
                 .ok_or_else(|| format!("{label}: {name} vanished"))?;
-            self.add(name, data);
+            self.add(name, data, label)?;
         }
         Ok(())
     }
@@ -62,7 +67,7 @@ impl Entries {
         let entries: Vec<(String, Vec<u8>)> = self
             .files
             .iter()
-            .map(|(n, d)| (n.clone(), d.clone()))
+            .map(|(n, (d, _))| (n.clone(), d.clone()))
             .collect();
         classfile::jar::stored(&entries, main_class)
             .ok_or_else(|| "too many entries or bytes for a jar".to_string())
@@ -70,7 +75,34 @@ impl Entries {
 
     #[cfg(test)]
     pub fn get(&self, name: &str) -> Option<&[u8]> {
-        self.files.get(name).map(Vec::as_slice)
+        self.files.get(name).map(|(d, _)| d.as_slice())
+    }
+}
+
+/// A class the program can name. `module-info.class` and the versioned
+/// copies under `META-INF/` are in many jars and never clash in use.
+fn is_code(name: &str) -> bool {
+    name.ends_with(".class")
+        && !name.starts_with("META-INF/")
+        && !name.ends_with("module-info.class")
+}
+
+/// Appends the lines of `more` that `have` lacks, so a service file reached
+/// twice (a diamond of dependencies) lists each provider once.
+fn join_lines(have: &mut Vec<u8>, more: &[u8]) {
+    for line in more.split(|&b| b == b'\n') {
+        let line = line.strip_suffix(b"\r").unwrap_or(line);
+        let known = have
+            .split(|&b| b == b'\n')
+            .any(|l| l.strip_suffix(b"\r").unwrap_or(l) == line);
+        if line.is_empty() || known {
+            continue;
+        }
+        if !have.is_empty() && !have.ends_with(b"\n") {
+            have.push(b'\n');
+        }
+        have.extend_from_slice(line);
+        have.push(b'\n');
     }
 }
 

@@ -301,8 +301,13 @@ pub fn insert(text: &str, section: &str, k: &str, value: &str) -> Result<String,
     };
     let after = s.entries.last().map_or(s.line, |e| e.line);
     let mut lines: Vec<&str> = text.split('\n').collect();
+    if after >= lines.len() {
+        // The section's last line ends the file with no line break of its
+        // own: give it one, so the new line does not inherit a half ending.
+        return Ok(format!("{text}{newline}{entry}{newline}"));
+    }
     let with_cr = format!("{entry}\r");
     let new_line = if newline == "\r\n" { &with_cr } else { &entry };
-    lines.insert(after.min(lines.len()), new_line);
+    lines.insert(after, new_line);
     Ok(lines.join("\n"))
 }

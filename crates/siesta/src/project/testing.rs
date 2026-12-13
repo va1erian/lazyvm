@@ -30,9 +30,13 @@ pub fn run(filter: &str, lazyrt: &[PathBuf]) -> Result<bool, String> {
         .filter(|n| n.strip_prefix("test/").is_some_and(|f| !f.contains('/')))
         .filter(|n| stem(n).contains(filter))
         .collect();
+    if tests.is_empty() && !filter.is_empty() {
+        return Err(format!("no test matches `{filter}`"));
+    }
+    let jars = checked_copies(&node.dir, &deps)?;
     let mut failed = 0;
     for t in &tests {
-        match run_one(&plan, t, &lib, &deps, lazyrt) {
+        match run_one(&plan, t, &lib, &deps, &jars, lazyrt) {
             Ok(()) => println!("ok   {}", stem(t)),
             Err(why) => {
                 failed += 1;
@@ -49,11 +53,30 @@ fn stem(name: &str) -> &str {
     file.strip_suffix(".sie").unwrap_or(file)
 }
 
+/// The dependencies' checked bytes, written under `build/test-deps`: the
+/// VM is given these, never the original files, which may have changed
+/// since they were checked against the lock.
+fn checked_copies(dir: &Path, deps: &[&DepJar]) -> Result<Vec<PathBuf>, String> {
+    let out = dir.join("build").join("test-deps");
+    let _ = std::fs::remove_dir_all(&out);
+    deps.iter()
+        .enumerate()
+        .map(|(i, d)| {
+            let path = out.join(format!("{i}-{}.jar", d.name));
+            std::fs::create_dir_all(&out)
+                .and_then(|_| std::fs::write(&path, &d.bytes))
+                .map_err(|e| format!("{}: {e}", path.display()))?;
+            Ok(path)
+        })
+        .collect()
+}
+
 fn run_one(
     plan: &Plan,
     test: &str,
     lib: &[Source],
     deps: &[&DepJar],
+    jars: &[PathBuf],
     lazyrt: &[PathBuf],
 ) -> Result<(), String> {
     let node = plan.root();
@@ -69,7 +92,7 @@ fn run_one(
     // Classes of an earlier run of this test may no longer be generated.
     let _ = std::fs::remove_dir_all(&out);
     write_classes(&classes, &out)?;
-    let cp = std::env::join_paths(std::iter::once(&out).chain(deps.iter().map(|d| &d.path)))
+    let cp = std::env::join_paths(std::iter::once(&out).chain(jars))
         .map_err(|e| format!("bad class path: {e}"))?;
     let main = main_class(&sources[0].name, &classes);
     let mut cmd = vm_command(&node.project.vm, &cp, &main, &[]);
@@ -77,7 +100,14 @@ fn run_one(
         .output()
         .map_err(|e| format!("cannot run {}: {e}", Path::new(cmd.get_program()).display()))?;
     let golden = node.dir.join(format!("test/{}.out", stem(test)));
-    judge(&done, std::fs::read_to_string(&golden).ok().as_deref())
+    // Only a missing golden means "no output to compare": one that cannot
+    // be read must not turn into a pass.
+    let want = match std::fs::read(&golden) {
+        Ok(bytes) => Some(String::from_utf8_lossy(&bytes).into_owned()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(format!("{}: {e}", golden.display())),
+    };
+    judge(&done, want.as_deref())
 }
 
 /// Line endings are compared as `\n`: a checkout may turn `.out` files

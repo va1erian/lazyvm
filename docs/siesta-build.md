@@ -97,9 +97,13 @@ file arguments they work on the project of the current directory.
   classes of every dependency, stored, in sorted order and with no
   timestamps, so the same sources and lock give the same bytes. The first
   entry on the class path wins and signature files are dropped, as
-  `tools/bundle.py` already does when it merges jars. One exception is
-  needed: `META-INF/services/*` files of the same name are joined, or
-  `ServiceLoader` would see only the first jar's providers. `Main-Class` is
+  `tools/bundle.py` already does when it merges jars. Two exceptions are
+  needed. `META-INF/services/*` files of the same name are joined, each
+  line once, or `ServiceLoader` would see only the first jar's providers.
+  And two different classes of one name are an error naming both places:
+  an app and a directory dependency that each have a `words.sie` both make
+  the class `Words`, and keeping one would fail at run time in the other's
+  callers (`module-info.class` and classes under `META-INF/` are exempt). `Main-Class` is
   `main`'s class. It runs with `lazyvm -jar` and on any Java 8 VM.
   `res/notes/a.txt` is the entry `notes/a.txt`: `res/` is the root of the
   jar's resources, as a class path directory would be. A directory
@@ -114,7 +118,9 @@ file arguments they work on the project of the current directory.
   exists, prints exactly that, line endings compared as `\n`.
   `tools/siesta_test.py` judges the repo's own tests the same way. There is
   no test framework. A test's classes go to `build/test/<name>/`, and only
-  the root project's `[test-deps]` are used.
+  the root project's `[test-deps]` are used. The VM is given copies of the
+  checked jars (`build/test-deps/`), not the original files. A filter that
+  matches no test is an error.
 - **Bundling** moves the writer of bundle.md's trailer from
   `tools/bundle.py` and `tools/pe.py` (340 lines of Python, icon and
   `--gui` edits of the executable included) into `crates/classfile`, as a

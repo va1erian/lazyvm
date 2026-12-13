@@ -71,11 +71,12 @@ fn build_one(
     let deps = jars::class_path(&plan.nodes, i, &plan.checked, built, false)?;
     let classes = compile_with(&sources, lazyrt, &deps)?;
     let mut entries = Entries::default();
+    let own = shown(&node.dir, "src");
     for c in &classes {
-        entries.add(&format!("{}.class", c.name), c.bytes.clone());
+        entries.add(&format!("{}.class", c.name), c.bytes.clone(), &own)?;
     }
     for (name, data) in resources(&node.dir)? {
-        entries.add(&name, data);
+        entries.add(&name, data, &shown(&node.dir, "res"))?;
     }
     for d in &deps {
         entries.add_jar(&d.bytes, &d.path.display().to_string())?;
@@ -126,9 +127,13 @@ pub fn sources(dir: &Path, p: &Project, with_main: bool) -> Result<(Vec<Source>,
             p.main
         ));
     }
+    // Compared as files, not as text: `main` may spell the file another
+    // way (`src/Main.sie` where names ignore case), and it is compiled once.
+    let main_file = dir.join(&p.main).canonicalize().ok();
+    let is_main = |n: &String| main_file.is_some() && dir.join(n).canonicalize().ok() == main_file;
     let mut names: Vec<String> = walk(dir, "src")?
         .into_iter()
-        .filter(|n| n.ends_with(".sie") && *n != p.main)
+        .filter(|n| n.ends_with(".sie") && *n != p.main && !is_main(n))
         .collect();
     if with_main && has_main {
         names.insert(0, p.main.clone());

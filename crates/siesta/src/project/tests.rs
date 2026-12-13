@@ -212,6 +212,20 @@ fn project_toml_insert_keeps_the_file() {
     );
     let p = manifest::parse(&out).expect("still a project");
     assert_eq!(p.test_deps[0].kind, DepKind::Jar("t/\".jar".into()));
+    // A section that ends the file with no line break, in a CRLF file.
+    let open = toml::insert(
+        "name = \"a\"\r\nversion = \"1\"\r\n[deps]",
+        "deps",
+        "z",
+        "z",
+    )
+    .expect("inserted");
+    assert_eq!(
+        open,
+        "name = \"a\"\r\nversion = \"1\"\r\n[deps]\r\nz = \"z\"\r\n"
+    );
+    let open = toml::insert("name = \"a\"\n[deps]\nx = \"x\"", "deps", "z", "z").expect("inserted");
+    assert_eq!(open, "name = \"a\"\n[deps]\nx = \"x\"\nz = \"z\"\n");
     let bare = toml::insert("name = \"a\"\r\nversion = \"1\"", "deps", "z", "z").expect("inserted");
     assert_eq!(
         bare,
@@ -373,18 +387,31 @@ fn project_jar_merge_rules() {
     .expect("jar");
     let second = classfile::jar::stored(
         &[
-            ("A.class".into(), b"second".to_vec()),
+            ("A.class".into(), b"first".to_vec()),
             ("B.class".into(), b"b".to_vec()),
-            ("META-INF/services/x.Y".into(), b"b.Two\n".to_vec()),
+            ("module-info.class".into(), b"second".to_vec()),
+            ("res.txt".into(), b"theirs".to_vec()),
+            ("META-INF/services/x.Y".into(), b"a.One\r\nb.Two\n".to_vec()),
         ],
         None,
     )
     .expect("jar");
     let mut e = Entries::default();
-    e.add("res.txt", b"mine".to_vec());
+    e.add("res.txt", b"mine".to_vec(), "res").expect("added");
+    e.add("module-info.class", b"first".to_vec(), "src")
+        .expect("added");
     e.add_jar(&first, "first.jar").expect("merged");
     e.add_jar(&second, "second.jar").expect("merged");
     assert_eq!(e.get("A.class"), Some(&b"first"[..]));
+    assert_eq!(e.get("res.txt"), Some(&b"mine"[..]), "first wins");
+    assert_eq!(e.get("module-info.class"), Some(&b"first"[..]));
+    let clash = e
+        .add("A.class", b"other".to_vec(), "third.jar")
+        .expect_err("two classes of one name");
+    assert!(
+        clash.contains("first.jar") && clash.contains("third.jar"),
+        "{clash}"
+    );
     assert_eq!(e.get("B.class"), Some(&b"b"[..]));
     assert_eq!(e.get("META-INF/services/x.Y"), Some(&b"a.One\nb.Two\n"[..]));
     assert_eq!(e.get("META-INF/SIGNER.SF"), None);
@@ -400,6 +427,7 @@ fn project_jar_merge_rules() {
             "A.class",
             "B.class",
             "META-INF/services/x.Y",
+            "module-info.class",
             "res.txt"
         ]
     );

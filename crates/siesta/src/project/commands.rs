@@ -132,7 +132,10 @@ pub fn add(arg: &str, test: bool) -> Result<ExitCode, String> {
             lock.set(line);
             name
         }
-        _ => graph::load(path)?.0.name,
+        _ => {
+            refuse_cycle(arg, path)?;
+            graph::load(path)?.0.name
+        }
     };
     let section = if test { "test-deps" } else { "deps" };
     write_entry(&project, section, &name, &kind)?;
@@ -141,6 +144,22 @@ pub fn add(arg: &str, test: bool) -> Result<ExitCode, String> {
     }
     println!("{name} = {rel}");
     Ok(ExitCode::SUCCESS)
+}
+
+/// Refuses a directory that is this project, or depends on it: the entry
+/// would be written and every later build would stop on the cycle.
+fn refuse_cycle(arg: &str, dir: &Path) -> Result<(), String> {
+    let me = Path::new(".")
+        .canonicalize()
+        .map_err(|e| format!("the current directory: {e}"))?;
+    for node in graph::plan(dir, false)? {
+        if node.dir.canonicalize().ok().as_ref() == Some(&me) {
+            return Err(format!(
+                "{arg}: is this project or depends on it; adding it would make a dependency cycle"
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// The name `kind` is listed under in `[deps]` or `[test-deps]`, if any.
