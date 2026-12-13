@@ -682,6 +682,81 @@ Gate: `samples/siesta/hello_form`, the LazyRAD hello form of siesta.md section
 11, is compiled by `siestac` and run by `lazyvm` inside LazyOS with no other
 toolchain, and matches its screenshot on Windows and LazyOS.
 
+## S17. Proposed: a first group of LazyOS apps in Siesta
+
+Goal: five small LazyOS desktop apps, today Rust on xui, rewritten in Siesta
+on `lazy.ui` and `lazy.msg`, packaged by LazyOS's `tools/lazyvm/package.py`,
+and shipped in place of the Rust app in an image built with a switch, so the
+same session script drives either. The group was picked from a survey of
+LazyOS's `xui-app/src/bin` (2026-12-13) for small size, few Messenger
+interfaces and no shared memory; each port adds the `lazy.ui` or `lazy.os`
+piece it needs, proposed in [`siesta-apps.md`](siesta-apps.md) section 3.
+Proposed; the owner has not confirmed it.
+
+Rules for every port:
+- The Siesta app keeps the Rust app's window title, menu name, category and
+  behaviour; its evidence lines use `lazy.os.Trace` (`APP:STEP:PASS[:detail]`),
+  and the Rust app's session script is updated to the new lines in the same
+  LazyOS change, with the Rust app's own lines kept until it is retired.
+- It is packaged with `package.py --system-name os.lazy.<id>`; its grants are
+  derived, then compared with the Rust package's manifest. A grant the Rust
+  app has and the port does not need is dropped; one the port needs and the
+  Rust app lacks is a finding to explain.
+- The LazyOS side is a build switch, `LAZYOS_SIESTA_APPS=<id,...>`, with a
+  `run_demo.py` flag and a GUI control, that ships the Siesta package under the
+  core package's id instead of the Rust one (LazyOS's AGENTS.md, "Every
+  application must be launchable from both front ends").
+- "Both" means: on Windows, the app's model and window run headless under
+  `tools/siesta_test.py` (`NEEDS: ui`), against the loopback broker for its
+  Messenger calls; on LazyOS, its session script passes with the switch on,
+  with screenshots read and no `LABEL:DENY` for the app.
+- Size and speed are measured against the Rust app: the `.lzp` size, the time
+  from the launch click to the app's `UP` line, and idle CPU (LazyOS's
+  `PERF:CPU` lines; an idle app must not show up there).
+
+- [ ] S17-01 Counter (`xui-app/src/bin/counter.rs`, 115 lines): a label and a
+      button, no Messenger. The smoke test for the switch and the packaging.
+      Check: LazyOS `examples/xui_counter.json` with
+      `LAZYOS_SIESTA_APPS=counter`, its screenshot against the Rust app's.
+- [ ] S17-02 Calculator (`xui-app/crates/calc`, about 950 lines; the engine,
+      about 490, is pure logic and ports first, with its tests). Needs a grid
+      layout and keys beyond letters and digits.
+      Check: the engine's Rust tests ported to a Siesta test with the same
+      cases, both; `examples/xui_calc.json` (re-measured from `UI:WIDGET`
+      names, not pixels) on LazyOS.
+      Needs: `Ui.grid` and `Window.onKey` (siesta-apps.md section 3).
+- [ ] S17-03 Network status (`xui-app/src/bin/netstatus.rs` and
+      `src/net/wifimodel.rs`, about 760 lines plus `libs/trayclient`): a
+      windowless tray item over the `system/net/...` topics. The first resident
+      app and the first tray item on LazyVM.
+      Check: `examples/tray_applets.json` on LazyOS (`NETSTATUS:UP`, the
+      tooltip after a link change); the tray model headless on Windows against
+      topics published on the loopback broker.
+      Needs: `lazy.os.Tray` and the resident lifecycle (`os.lazy.init.app.v1`
+      watch, reopen, quit), both new in `lazy.os`; and in LazyOS, the tray
+      service matching a sender by its label as `notify` does, since a LazyVM
+      app calls from its reactor thread, not its main task.
+- [ ] S17-04 Volume (`xui-app/src/bin/volume.rs` and `volume/`, about 480
+      lines): a tray menu with radio items, mute and the wheel, over
+      `os.lazy.audio.mixer.v1` and `os.lazy.confd.v1`.
+      Check: `examples/volume_outputs.json` on LazyOS.
+      Needs: S17-03; tray menus with radio items and scroll events.
+- [ ] S17-05 Fabric monitor, names and topics (`xui-app/src/bin/fabricmon.rs`
+      and `fabricmon/`): tabs, sortable lists, a status bar and a one-second
+      refresh over `os.lazy.messenger.registry.v1` and `topics.v1`. The
+      fabric counters tab reads a syscall with no IDL and stays in Rust until
+      LazyOS publishes those counters through an interface.
+      Check: `examples/xui_fabricmon.json` (its names and topics steps) on
+      LazyOS; a list refresh keeps the selected row.
+      Needs: `ListView` sorting and a refresh that keeps the selection.
+
+Gate: an image with `LAZYOS_SIESTA_APPS=counter,calc,netstatus,volume,fabricmon`
+boots to a desktop where the five run from the start menu and the tray, each
+session script passes, no app shows in `PERF:CPU` while idle, and the report
+lists each app's size and start time against the Rust one. The system
+monitor (sysmon, over `sysmond`'s topics, with a drawn graph) is the next
+candidate.
+
 ## LazyOS-side work items
 
 These land in the LazyOS repo. Read its `AGENTS.md` and

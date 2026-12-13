@@ -94,6 +94,24 @@ Java apps get it too:
 - **Groups.** `Group printBar = Ui.group(printer, copies, start)` with
   `visible` and `enabled` for all its members at once.
 
+Porting LazyOS's small apps (plan-2 S17) needs these as well; each was
+checked against the current classes (2026-12-13):
+
+- **A grid.** `Ui.grid(columns)` with equal tracks, for a calculator keypad
+  and counter grids; `Ui` has only `column`, `row` and `wrap`.
+- **Keys.** `Window.shortcut` takes only letters, digits, Enter, Tab, Escape
+  and Delete. Add Backspace, the arrows, F1 to F12 and the symbol keys, and
+  `Window.onKey(KeyEvent)` for an app that reads typing itself.
+- **Lists that refresh.** `ListView.rows(...)` clears the selection, so a
+  list refreshed every second loses it. Keep the selected row when it still
+  exists, and add sorting by a clicked column header (`onSort`).
+- **Window size.** `onResize`, `minSize(w, h)` and `size(w, h)` once open.
+- **Text in drawings.** `Drawing.measureText` and the theme's colours, for a
+  display that fits its text and a graph that matches the desktop.
+- **Tray and resident apps** (`lazy.os`, not `lazy.ui`): `Tray` over
+  `os.lazy.shell.tray.v1`, and a resident lifecycle over
+  `os.lazy.init.app.v1` (watch, reopen, quit), for apps with no window.
+
 ## 4. LazyWriter's hard parts in Siesta
 
 Against the API of section 3 and [`msg.md`](msg.md); a sketch, not a port.
