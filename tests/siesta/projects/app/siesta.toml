@@ -1,0 +1,9 @@
+# The project the projects test builds (tests/siesta/projects/README.md).
+name = "org.example.app"
+version = "1.0.0"
+
+[deps]
+shared = "../shared"            # a directory with its own siesta.toml
+greet = "lib/greet.jar"         # written and locked by the test harness
+
+[test-deps]

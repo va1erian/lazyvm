@@ -1,0 +1,5 @@
+import java.util.List;
+
+String join(List<String> parts) {
+    return String.join("-", parts);
+}

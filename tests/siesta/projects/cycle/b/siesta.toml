@@ -1,0 +1,5 @@
+name = "cycle-b"
+version = "1"
+
+[deps]
+a = "../a"

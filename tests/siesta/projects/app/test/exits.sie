@@ -1,0 +1,4 @@
+// No .out beside it: the test passes when it exits 0.
+if (!join(["x"]).equals("x")) {
+    System.exit(1);
+}
