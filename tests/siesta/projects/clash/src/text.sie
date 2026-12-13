@@ -1,0 +1,4 @@
+// The same file name as the dependency's src/text.sie: both would be class Text.
+String mine() {
+    return "mine";
+}

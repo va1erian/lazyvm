@@ -94,7 +94,7 @@ Java apps get it too:
 - **Groups.** `Group printBar = Ui.group(printer, copies, start)` with
   `visible` and `enabled` for all its members at once.
 
-Porting LazyOS's small apps (plan-2 S17) needs these as well; each was
+Porting LazyOS's small apps (plan-2 S18) needs these as well; each was
 checked against the current classes (2026-12-13):
 
 - **A grid.** `Ui.grid(columns)` with equal tracks, for a calculator keypad

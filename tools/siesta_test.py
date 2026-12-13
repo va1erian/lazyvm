@@ -25,6 +25,10 @@ files in it follow, and its golden is `<Name>/<Name>.out`.
 `tests/siesta/bad/<Name>.sie` must fail to compile with the messages in
 `<Name>.err`, one `line:col: message` per line.
 
+`tests/siesta/projects/` holds projects with a `siesta.toml`
+(docs/siesta-build.md); `tools/siesta_projects.py` checks them, under the
+filter `projects`.
+
 The Rust tests that need `dist/lazyrt.jar` (`cargo test -p siesta --
 --ignored`) run first, after the jar is built, unless `--no-unit`.
 
@@ -44,6 +48,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import javac  # noqa: E402
 import lazyrt  # noqa: E402
+import siesta_projects  # noqa: E402
 from common import BUILD, DIST, EXE, LAZYRT_CLASSES, ROOT, cargo_build_launcher, die, lazyvm_exe  # noqa: E402
 import testlib  # noqa: E402
 from testlib import transcript  # noqa: E402
@@ -58,8 +63,10 @@ ORACLE_FLAGS = ["-Xmx256m", "-Xverify:all", "-XX:+IgnoreUnrecognizedVMOptions",
                 "-XX:-ShowCodeDetailsInExceptionMessages"]
 
 
-def siestac() -> Path:
-    return ROOT / "target" / "debug" / f"siestac{EXE}"
+def siestac(release: bool = False) -> Path:
+    """The debug build compiles the tests; project runs need the release one,
+    whose sibling `lazyvm` is the release VM the suite builds."""
+    return ROOT / "target" / ("release" if release else "debug") / f"siestac{EXE}"
 
 
 def oracle_java() -> str | None:
@@ -169,25 +176,28 @@ def main() -> None:
     if java is None:
         print("note: no Java 8 oracle; checking LazyVM against the goldens only")
 
-    failed = 0
     tests = sorted(p for p in TESTS.rglob("*.sie")
-                   if args.filter in str(p.relative_to(TESTS)) and not program_part(p))
+                   if args.filter in str(p.relative_to(TESTS)) and not program_part(p)
+                   and p.relative_to(TESTS).parts[0] != "projects")
     if args.lazyos is not None:
         import siesta_lazyos
         sys.exit(1 if siesta_lazyos.run(args.lazyos, tests, TESTS) else 0)
-    for src in tests:
-        name = src.relative_to(TESTS).as_posix()
-        if src.parent.name == "bad":
-            problem = check_bad(src)
-        else:
-            problem = run_test(src, vm, java, args.bless)
+    results = [(src.relative_to(TESTS).as_posix(), run_one(src, vm, java, args.bless)) for src in tests]
+    if "projects".startswith(args.filter) or args.filter.startswith("projects"):
+        results += siesta_projects.run_all(siestac(release=True), vm, java)
+    failed = 0
+    for name, problem in results:
         if problem:
             failed += 1
             print(f"FAIL {name}: {problem}")
         else:
             print(f"ok   {name}")
-    print(f"{len(tests) - failed} passed, {failed} failed")
+    print(f"{len(results) - failed} passed, {failed} failed")
     sys.exit(1 if failed else 0)
+
+
+def run_one(src: Path, vm: Path, java: str | None, bless: bool) -> str | None:
+    return check_bad(src) if src.parent.name == "bad" else run_test(src, vm, java, bless)
 
 
 def run_test(src: Path, vm: Path, java: str | None, bless: bool) -> str | None:

@@ -1,0 +1,4 @@
+// Compiled with src/words.sie, not src/main.sie, and the dependencies.
+System.out.println(join(["a", "b", "c"]));
+System.out.println(Text.shout("ok"));
+System.out.println(Greet.greet("test"));

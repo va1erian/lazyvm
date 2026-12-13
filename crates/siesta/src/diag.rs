@@ -97,3 +97,15 @@ impl fmt::Display for Rendered<'_> {
         write!(f, "    {pad}^")
     }
 }
+
+/// Every diagnostic of a failed compilation, then their count, as
+/// `siestac` prints them.
+pub fn report(errors: &[Diag], sources: &[Source]) -> String {
+    let mut out = String::new();
+    for diag in errors {
+        out.push_str(&format!("{}\n", Rendered { diag, sources }));
+    }
+    let s = if errors.len() == 1 { "" } else { "s" };
+    out.push_str(&format!("{} error{s}", errors.len()));
+    out
+}

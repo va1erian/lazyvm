@@ -1,0 +1,3 @@
+// A test sees the app's res/ as the built jar holds it.
+var loader = Thread.currentThread().getContextClassLoader();
+System.out.println(loader.getResourceAsStream("notes/hello.txt") != null);

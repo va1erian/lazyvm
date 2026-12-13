@@ -5,14 +5,17 @@
 //! siestac [-cp path] -o app.jar files...     compile to a jar whose Main-Class is the first file's
 //! siestac run [-cp path] file... [-- args]  compile to a temporary directory, then run lazyvm
 //! siestac check [-cp path] files...         diagnostics only
+//! siestac new | build | run | test | add | deps   a project (docs/siesta-build.md)
 //! ```
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use siesta::Source;
 use siesta::classpath::ClassPath;
 use siesta::compile::{ClassOut, compile};
-use siesta::{Rendered, Source};
+use siesta::diag::report;
+use siesta::launch::{default_classpath, main_class, status, vm_command, write_classes};
 
 /// Nesting is bounded in the parser; this stack keeps the checker's walk
 /// over the deepest allowed tree well inside it.
@@ -50,7 +53,8 @@ enum Mode {
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage: siestac [run | check] [-cp path] [-d dir | -o app.jar] files... [-- program arguments]"
+        "usage: siestac [run | check] [-cp path] [-d dir | -o app.jar] files... [-- program arguments]\n       {}",
+        siesta::project::cli::USAGE
     );
     ExitCode::from(2)
 }
@@ -93,6 +97,9 @@ fn parse_opts(args: Vec<String>) -> Option<Opts> {
 }
 
 fn run(args: Vec<String>) -> ExitCode {
+    if siesta::project::cli::claims(&args) {
+        return siesta::project::cli::main(args);
+    }
     let Some(mut o) = parse_opts(args) else {
         return usage();
     };
@@ -123,20 +130,7 @@ fn run(args: Vec<String>) -> ExitCode {
     let classes = match compile(&sources, cp) {
         Ok(c) => c,
         Err(errors) => {
-            for d in &errors {
-                eprintln!(
-                    "{}",
-                    Rendered {
-                        diag: d,
-                        sources: &sources
-                    }
-                );
-            }
-            eprintln!(
-                "{} error{}",
-                errors.len(),
-                if errors.len() == 1 { "" } else { "s" }
-            );
+            eprintln!("{}", report(&errors, &sources));
             return ExitCode::from(1);
         }
     };
@@ -151,18 +145,13 @@ fn run(args: Vec<String>) -> ExitCode {
 }
 
 fn write_or_fail(classes: &[ClassOut], dir: &Path) -> ExitCode {
-    for c in classes {
-        let path = dir.join(format!("{}.class", c.name));
-        let written = path
-            .parent()
-            .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|_| std::fs::write(&path, &c.bytes));
-        if let Err(e) = written {
-            eprintln!("{}: {e}", path.display());
-            return ExitCode::from(2);
+    match write_classes(classes, dir) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("{e}");
+            ExitCode::from(2)
         }
     }
-    ExitCode::SUCCESS
 }
 
 /// A stored jar of the classes, runnable with `lazyvm -jar`.
@@ -171,7 +160,7 @@ fn write_jar(classes: &[ClassOut], sources: &[Source], path: &Path) -> ExitCode 
         .iter()
         .map(|c| (format!("{}.class", c.name), c.bytes.clone()))
         .collect();
-    let main = main_class(sources, classes);
+    let main = main_class(&sources[0].name, classes);
     let Some(bytes) = classfile::jar::stored(&entries, Some(&main)) else {
         eprintln!("{}: too many classes or bytes for a jar", path.display());
         return ExitCode::from(2);
@@ -193,8 +182,7 @@ fn run_program(o: &Opts, classes: &[ClassOut], sources: &[Source]) -> ExitCode {
     if code != ExitCode::SUCCESS {
         return code;
     }
-    let main_class = main_class(sources, classes);
-    let vm = sibling("lazyvm");
+    let main_class = main_class(&sources[0].name, classes);
     let cp = match std::env::join_paths(
         std::iter::once(dir.clone()).chain(
             o.classpath
@@ -210,56 +198,7 @@ fn run_program(o: &Opts, classes: &[ClassOut], sources: &[Source]) -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let status = std::process::Command::new(&vm)
-        .arg("-cp")
-        .arg(&cp)
-        .arg(&main_class)
-        .args(&o.program_args)
-        .status();
+    let code = status(vm_command("lazyvm", &cp, &main_class, &o.program_args));
     let _ = std::fs::remove_dir_all(&dir);
-    match status {
-        Ok(s) => ExitCode::from(s.code().and_then(|c| u8::try_from(c).ok()).unwrap_or(1)),
-        Err(e) => {
-            eprintln!("siestac: cannot run {}: {e}", vm.display());
-            ExitCode::from(2)
-        }
-    }
-}
-
-/// The first file's top-level class, which holds `main`.
-fn main_class(sources: &[Source], classes: &[ClassOut]) -> String {
-    let stem = siesta::declare::file_class_name(&sources[0].name);
-    classes
-        .iter()
-        .find(|c| c.name == stem || c.name.ends_with(&format!("/{stem}")))
-        .map_or(stem, |c| c.name.replace('/', "."))
-}
-
-fn sibling(name: &str) -> PathBuf {
-    let exe = format!("{name}{}", std::env::consts::EXE_SUFFIX);
-    std::env::current_exe()
-        .ok()
-        .and_then(|p| p.parent().map(|d| d.join(&exe)))
-        .filter(|p| p.is_file())
-        .unwrap_or_else(|| PathBuf::from(exe))
-}
-
-/// `lazyrt.jar` beside `siestac`, or the repository's `dist/lazyrt.jar` when
-/// run from `target/`.
-fn default_classpath() -> Vec<PathBuf> {
-    let Some(dir) = std::env::current_exe()
-        .ok()
-        .and_then(|p| p.parent().map(Path::to_path_buf))
-    else {
-        return Vec::new();
-    };
-    [
-        dir.join("lazyrt.jar"),
-        dir.join("../../dist/lazyrt.jar"),
-        dir.join("../../../dist/lazyrt.jar"),
-    ]
-    .into_iter()
-    .filter(|p| p.is_file())
-    .take(1)
-    .collect()
+    code
 }

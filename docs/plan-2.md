@@ -1,4 +1,4 @@
-# LazyVM plan, part 2: S8-S16 and LazyOS items
+# LazyVM plan, part 2: S8-S17 and LazyOS items
 
 Continues [`plan.md`](plan.md), which has the work-item format, the status
 table and S0-S7. The same rules apply ([`../AGENTS.md`](../AGENTS.md)).
@@ -709,11 +709,71 @@ now possible with S9 on main (siesta-apps.md section 5).
       1,000-line test program compiles in under 200 ms there.
       Needs: S16-07 (S16-09 for the form tests).
 
+- [ ] S16-11 Proposed: keyword methods ([`siesta-dsl.md`](siesta-dsl.md)):
+      no `;` after a statement that ends with a trailing block, and receiver
+      blocks (`it`, methods only, a clash is an error).
+      Files: `crates/siesta/src/parse/{stmt,primary}.rs`,
+      `crates/siesta/src/codegen/{call,infer,lambda}.rs`, `tests/siesta/words/`.
+      Check: `tools/siesta_test.py --filter words` passes on Windows with Java
+      mirrors blessed on the oracle; each `tests/siesta/words/bad` file gives
+      its `.err`; every other `tests/siesta` test and `samples/siesta` program
+      compiles unchanged; `python tools/size.py --siestac` passes.
+      Needs: S16-07; the owner's answers to siesta-dsl.md section 9.
+
 Gate: `samples/siesta/hello_form`, the LazyRAD hello form of siesta.md section
 11, is compiled by `siestac` and run by `lazyvm` inside LazyOS with no other
 toolchain, and matches its screenshot on Windows and LazyOS.
 
-## S17. Proposed: a first group of LazyOS apps in Siesta
+## S17. Proposed: Siesta projects and dependencies
+
+Goal: a Siesta app with dependencies is built, run, tested and bundled by
+`siestac` from a `siesta.toml`, with every jar pinned by its SHA-256 and no
+build-time code. Proposed in [`siesta-build.md`](siesta-build.md); not
+started, and nothing is decided until the owner answers its section 9.
+
+- [ ] S17-01 `siesta.toml` and `siesta.lock`: the TOML subset, the lock
+      lines, SHA-256, and the digest check, as a library in `crates/siesta`.
+      Files: `crates/siesta/src/project/`, `fuzz/fuzz_targets/siesta.rs`.
+      Check: `cargo test -p siesta project` (accepted and refused files, each
+      refusal naming its line; the FIPS 180-4 test vectors; a jar whose bytes
+      changed is refused); the fuzz
+      target runs over both readers without a panic.
+- [ ] S17-02 `siestac new`, `build`, `run` and `test` on a project, with
+      dependencies that are directories or jar files.
+      Files: `crates/siesta/src/{main.rs,project/}`, `tools/siesta_test.py`,
+      `tests/siesta/projects/`.
+      Check: `tools/siesta_test.py --filter projects` on Windows and LazyOS:
+      a project with a directory dependency and a jar builds to the same
+      bytes twice, runs on LazyVM and on the oracle, and its `test/` passes;
+      `samples/siesta/writer` builds from a `siesta.toml` to a jar that
+      renders the frame S16-08 checks.
+      Needs: S17-01, S16-10 for LazyOS.
+- [ ] S17-03 `siestac bundle`: bundle.md's writer in Rust, called by
+      `tools/bundle.py`.
+      Files: `crates/classfile/src/bundle.rs`, `crates/launcher/src/bundle.rs`,
+      `crates/siesta/src/main.rs`, `tools/{bundle,pe}.py`.
+      Check: `python tools/bundle_test.py` passes unchanged through the new
+      writer; `python tools/size.py` and `python tools/size.py --siestac`
+      pass, and the PR reports both sizes before and after.
+      Needs: S17-02.
+- [ ] S17-04 The missing-class report of `add` and `deps`.
+      Files: `crates/siesta/src/project/missing.rs`.
+      Check: `cargo test -p siesta missing` on a jar built for the test that
+      refers to one class `lazyrt` has and one it lacks.
+      Needs: S17-02.
+- [ ] S17-05 Repositories: `siestac add group:name:version` and `fetch`
+      through a Siesta program on `lazyvm`.
+      Files: `crates/siesta/src/project/fetch.rs`.
+      Check: `tools/siesta_test.py --filter fetch` against
+      `tools/test_http_server.py` with a test CA: a jar is fetched, stored and
+      locked; a wrong digest, a cut-off body and an `http` URL are refused
+      (both).
+      Needs: S15-04, S15-05, S17-02; LOS-05 for LazyOS.
+
+Gate: `samples/siesta/writer` is built and bundled into one executable by
+`siestac bundle` alone, on Windows, and built by `siestac build` inside LazyOS.
+
+## S18. Proposed: a first group of LazyOS apps in Siesta
 
 Goal: five small LazyOS desktop apps, today Rust on xui, rewritten in Siesta
 on `lazy.ui` and `lazy.msg`, packaged by LazyOS's `tools/lazyvm/package.py`,
@@ -745,18 +805,18 @@ Rules for every port:
   from the launch click to the app's `UP` line, and idle CPU (LazyOS's
   `PERF:CPU` lines; an idle app must not show up there).
 
-- [ ] S17-01 Counter (`xui-app/src/bin/counter.rs`, 115 lines): a label and a
+- [ ] S18-01 Counter (`xui-app/src/bin/counter.rs`, 115 lines): a label and a
       button, no Messenger. The smoke test for the switch and the packaging.
       Check: LazyOS `examples/xui_counter.json` with
       `LAZYOS_SIESTA_APPS=counter`, its screenshot against the Rust app's.
-- [ ] S17-02 Calculator (`xui-app/crates/calc`, about 950 lines; the engine,
+- [ ] S18-02 Calculator (`xui-app/crates/calc`, about 950 lines; the engine,
       about 490, is pure logic and ports first, with its tests). Needs a grid
       layout and keys beyond letters and digits.
       Check: the engine's Rust tests ported to a Siesta test with the same
       cases, both; `examples/xui_calc.json` (re-measured from `UI:WIDGET`
       names, not pixels) on LazyOS.
       Needs: `Ui.grid` and `Window.onKey` (siesta-apps.md section 3).
-- [ ] S17-03 Network status (`xui-app/src/bin/netstatus.rs` and
+- [ ] S18-03 Network status (`xui-app/src/bin/netstatus.rs` and
       `src/net/wifimodel.rs`, about 760 lines plus `libs/trayclient`): a
       windowless tray item over the `system/net/...` topics. The first resident
       app and the first tray item on LazyVM.
@@ -767,12 +827,12 @@ Rules for every port:
       watch, reopen, quit), both new in `lazy.os`; and in LazyOS, the tray
       service matching a sender by its label as `notify` does, since a LazyVM
       app calls from its reactor thread, not its main task.
-- [ ] S17-04 Volume (`xui-app/src/bin/volume.rs` and `volume/`, about 480
+- [ ] S18-04 Volume (`xui-app/src/bin/volume.rs` and `volume/`, about 480
       lines): a tray menu with radio items, mute and the wheel, over
       `os.lazy.audio.mixer.v1` and `os.lazy.confd.v1`.
       Check: `examples/volume_outputs.json` on LazyOS.
-      Needs: S17-03; tray menus with radio items and scroll events.
-- [ ] S17-05 Fabric monitor, names and topics (`xui-app/src/bin/fabricmon.rs`
+      Needs: S18-03; tray menus with radio items and scroll events.
+- [ ] S18-05 Fabric monitor, names and topics (`xui-app/src/bin/fabricmon.rs`
       and `fabricmon/`): tabs, sortable lists, a status bar and a one-second
       refresh over `os.lazy.messenger.registry.v1` and `topics.v1`. The
       fabric counters tab reads a syscall with no IDL and stays in Rust until
@@ -802,3 +862,5 @@ These land in the LazyOS repo. Read its `AGENTS.md` and
 - [ ] LOS-03 `midlc --java` and `lazy-api.jar` (S10-01).
 - [x] LOS-04 The core package, MIME type and app packaging (S10-05); the
       runtime is staged rather than packaged, see S10-05.
+- [ ] LOS-05 Proposed (S17-05): a `libs/fhs` path for `siestac`'s jar store,
+      and `siestac` as a developer tool whose package may use the network.

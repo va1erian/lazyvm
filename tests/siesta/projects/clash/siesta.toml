@@ -1,0 +1,5 @@
+name = "org.example.clash"
+version = "1.0.0"
+
+[deps]
+shared = "../shared"
