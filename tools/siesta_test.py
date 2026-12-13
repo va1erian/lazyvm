@@ -1,6 +1,6 @@
 """The Siesta suite (docs/siesta.md section 10).
 
-    python tools/siesta_test.py [--filter text] [--bless] [--no-unit]
+    python tools/siesta_test.py [--filter text] [--bless] [--no-unit] [--lazyos <checkout>]
 
 A test is `tests/siesta/<area>/<Name>.sie`; its top level is class `<Name>`.
 Each is compiled once by `siestac` and run on LazyVM, whose transcript must
@@ -26,6 +26,9 @@ files in it follow, and its golden is `<Name>/<Name>.out`.
 
 The Rust tests that need `dist/lazyrt.jar` (`cargo test -p siesta --
 --ignored`) run first, after the jar is built, unless `--no-unit`.
+
+`--lazyos <LazyOS checkout>` runs the chosen tests inside a LazyOS boot instead
+(`tools/siesta_lazyos.py`): the msg tests through LazyOS's own Messenger.
 """
 
 from __future__ import annotations
@@ -40,7 +43,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import javac  # noqa: E402
 import lazyrt  # noqa: E402
-from common import BUILD, DIST, EXE, LAZYRT_CLASSES, MSG_GEN, ROOT, cargo_build_launcher, die, java_sources, lazyvm_exe  # noqa: E402
+from common import BUILD, DIST, EXE, LAZYRT_CLASSES, ROOT, cargo_build_launcher, die, lazyvm_exe  # noqa: E402
 import testlib  # noqa: E402
 from testlib import transcript  # noqa: E402
 
@@ -151,6 +154,7 @@ def main() -> None:
     ap.add_argument("--filter", default="")
     ap.add_argument("--bless", action="store_true")
     ap.add_argument("--no-unit", action="store_true")
+    ap.add_argument("--lazyos", type=Path, help="run inside a boot of this LazyOS checkout")
     args = ap.parse_args()
 
     lazyrt.build()
@@ -167,6 +171,9 @@ def main() -> None:
     failed = 0
     tests = sorted(p for p in TESTS.rglob("*.sie")
                    if args.filter in str(p.relative_to(TESTS)) and not program_part(p))
+    if args.lazyos is not None:
+        import siesta_lazyos
+        sys.exit(1 if siesta_lazyos.run(args.lazyos, tests, TESTS) else 0)
     for src in tests:
         name = src.relative_to(TESTS).as_posix()
         if src.parent.name == "bad":

@@ -1,0 +1,40 @@
+// NEEDS: lazyvm
+// A service of LazyOS's own os.lazy.echo.v1 written in Siesta, and its client, in one
+// process (samples/siesta/echo in test form, docs/msg.md): a call with a reply, a oneway
+// call the server sees before the next call's reply, and a call to a name nobody serves.
+// On Windows through the loopback broker; with `siesta_test.py --lazyos`, through LazyOS's.
+import java.util.concurrent.CompletionStage;
+import lazy.msg.MessengerException;
+import os.lazy.echo.v1.*;
+
+String NAME = "app.test.siesta.echo";
+
+class Repeater implements EchoServer {
+    async CompletionStage<String> echo(String text, long count) {
+        var words = new String[(int) Math.max(1, Math.min(count, 16))];
+        java.util.Arrays.fill(words, text);
+        return String.join(" ", words);
+    }
+
+    async CompletionStage<Boolean> ping() {
+        return true;
+    }
+
+    async CompletionStage<Void> notify(Event event) {
+        System.out.println("notified: ${event.topic} at ${event.at}");
+    }
+}
+
+var published = Echo.publish(NAME, new Repeater());
+System.out.println("serving ${NAME}");
+var echo = Echo.connect(NAME);
+System.out.println(await echo.echo("hello", 3));
+echo.notify(new Event().topic("tick").at(7));
+System.out.println("alive: ${await echo.ping()}");
+try {
+    await Echo.connect("app.test.siesta.nobody").ping();
+} catch (MessengerException e) {
+    System.out.println("nobody: ENOENT ${e.errno() == MessengerException.ENOENT}");
+}
+published.stop();
+System.out.println("stopped");

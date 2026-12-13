@@ -3,9 +3,13 @@
 default stage, `<LazyOS>/target/lazyvm/stage`:
 
     bin/lazyvm  bin/lazyvm-ui  lib/lazyrt.jar  lib/lazy-api.jar  apps/writer.jar  apps/notes.jar  tests/
+    packages/org.lazyvm.healthwatch-0.1.0.lzp  packages/org.lazyvm.healthcheck-0.1.0.lzp
 
 LazyOS then packages the jars as the core packages `os.lazy.writerj` and `os.lazy.notesj`
-(`abi = "lazyvm"`), and an image built with `LAZYOS_LAZYVM=1` on the desktop ships them:
+(`abi = "lazyvm"`), and an image built with `LAZYOS_LAZYVM=1` on the desktop ships them.
+S10's gate, healthwatch (Siesta) and its Java client healthcheck, are packaged here by
+LazyOS's `tools/lazyvm/package.py`, grants and all, for a session to install with `pkgctl`
+(`/system/lazyvm/packages/`):
 
     python tools/lazyos_demo.py --lazyos <LazyOS checkout>
     cd <LazyOS checkout>
@@ -18,18 +22,40 @@ from __future__ import annotations
 import argparse
 import os
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lazy_api  # noqa: E402
+import msg_app  # noqa: E402
 import lazyos_test  # noqa: E402
 import lazyos_ui  # noqa: E402
 import sample  # noqa: E402
 import size  # noqa: E402
-from common import DIST, die  # noqa: E402
+from common import DIST, ROOT, die  # noqa: E402
 
 APPS = ["writer", "notes"]
+HEALTH_IDL = ROOT / "samples" / "siesta" / "healthwatch" / "status.midl"
+# (sources, system_name, menu name, category) of the gate's two apps.
+PACKAGES = [
+    (ROOT / "samples" / "siesta" / "healthwatch", "org.lazyvm.healthwatch", "Health watch", "system"),
+    (ROOT / "samples" / "healthcheck", "org.lazyvm.healthcheck", "Health check", "system"),
+]
+
+
+def package(lazyos: Path, api: Path, out: Path) -> None:
+    """The gate's apps as `.lzp` files, made by LazyOS's packager from their jars."""
+    (out / "packages").mkdir(parents=True)
+    for folder, system_name, name, category in PACKAGES:
+        jar = msg_app.build(folder, lazyos, [] if folder == HEALTH_IDL.parent else [HEALTH_IDL])
+        lzp = out / "packages" / f"{system_name}-0.1.0.lzp"
+        done = subprocess.run([sys.executable, str(lazyos / "tools" / "lazyvm" / "package.py"),
+                               "--jar", str(jar), "--out", str(lzp), "--system-name", system_name,
+                               "--name", name, "--category", category, "--api", str(api),
+                               "--idl", str(HEALTH_IDL)])
+        if done.returncode != 0:
+            die(f"package.py failed on {jar.name}")
 
 
 def stage(lazyos: Path) -> Path:
@@ -50,6 +76,7 @@ def stage(lazyos: Path) -> Path:
     shutil.copyfile(api, out / "lib" / api.name)
     for jar in jars:
         shutil.copyfile(jar, out / "apps" / jar.name)
+    package(lazyos, api, out)
     return out
 
 
