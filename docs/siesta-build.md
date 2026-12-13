@@ -57,13 +57,21 @@ legacy = "lib/legacy.jar"               # a jar file
 [test-deps]
 ```
 
-A project with no dependencies needs only `name` and `version`.
+A project with no dependencies needs only `name` and `version`. One with
+no `src/main.sie` (and no `main` key) is a library: its jar has no
+`Main-Class`; a `main` that is named and missing is an error. `name` and
+dependency names are letters, digits, `.`, `_` and `-` (a name becomes
+`build/<name>.jar` and a word of a lock line), and `vm` is `lazyvm` or
+`lazyvm-ui`, so a project file cannot name another program to start.
 
 **The file format** is a strict subset of TOML: comments, `[section]`,
 `key = "string"` with bare or quoted keys, and `key = ["a", "b"]`. Every
 value is a string, so there are no numbers, dates, inline tables or
 multi-line strings to parse, and anything else is an error that names the
-line. It is read by about 200 lines of Rust in `crates/siesta`, because
+line. Unknown keys and sections are errors too, and a bare key may not
+hold a `.` (TOML would read it as a nested table): `"org.example" = ...`
+is quoted. It is read by about 450 lines of Rust in `crates/siesta/src/project`
+(`toml.rs`, `manifest.rs`), because
 `siestac` may not link `toml` or `serde` (siesta.md section 9); it is real
 TOML, so Python's `tomllib` and LazyOS's packaging tools read it too. The
 parser joins the fuzz target.
@@ -76,7 +84,7 @@ file arguments they work on the project of the current directory.
 
 | Command | Does |
 |---|---|
-| `siestac new <dir>` | writes `siesta.toml`, `src/main.sie` and `test/smoke.sie` |
+| `siestac new <dir>` | writes `siesta.toml`, `src/main.sie`, `src/greeting.sie` (code the test can reach) and `test/smoke.sie` with its `.out` |
 | `siestac build` | compiles every `src/**/*.sie`, `main` first, against the locked jars; writes `build/<name>.jar` |
 | `siestac run [-- args]` | `build`, then starts `vm` on it |
 | `siestac test [filter]` | runs each `test/*.sie` (below) |
@@ -93,13 +101,20 @@ file arguments they work on the project of the current directory.
   needed: `META-INF/services/*` files of the same name are joined, or
   `ServiceLoader` would see only the first jar's providers. `Main-Class` is
   `main`'s class. It runs with `lazyvm -jar` and on any Java 8 VM.
+  `res/notes/a.txt` is the entry `notes/a.txt`: `res/` is the root of the
+  jar's resources, as a class path directory would be. A directory
+  dependency is built first into its own `build/<name>.jar`, which holds
+  its dependencies in turn, and is merged like any jar.
 - **Tests.** A test is a `.sie` file with top-level statements. It is
   compiled with every `src` file except `main` (whose statements are the
   app, not a library). So code that tests reach, and anything other files
   use, lives outside `main`; an app whose other files use `main`'s
   top-level variables, as the Writer sample's do, has to move them to
   test it. A test passes if it exits 0 and, where `<name>.out`
-  exists, prints exactly that. `tools/siesta_test.py` judges the repo's own tests the same way. There is no test framework.
+  exists, prints exactly that, line endings compared as `\n`.
+  `tools/siesta_test.py` judges the repo's own tests the same way. There is
+  no test framework. A test's classes go to `build/test/<name>/`, and only
+  the root project's `[test-deps]` are used.
 - **Bundling** moves the writer of bundle.md's trailer from
   `tools/bundle.py` and `tools/pe.py` (340 lines of Python, icon and
   `--gui` edits of the executable included) into `crates/classfile`, as a
@@ -119,8 +134,13 @@ file arguments they work on the project of the current directory.
 
 ## 4. Dependencies
 
-`siesta.lock` has one line per jar, written by `add` and never by `build`
-(the sizes and digests below are made up):
+`siesta.lock` has one line per jar, written by `add` and never by `build`;
+a directory dependency has none, since its jar is built from its sources
+and its own jars are checked against its own lock. `add` on a jar already
+listed writes its line again, which is how a jar that changed on purpose
+is pinned anew; `add --test` adds to `[test-deps]`. The path or URL is
+the rest of the line, so it may hold spaces; lines starting with `#` are
+comments (the sizes and digests below are made up):
 
 ```text
 org.tinylog:tinylog-api 2.4.1 71234 sha256:9f2c... https://repo1.maven.org/maven2/org/tinylog/tinylog-api/2.4.1/tinylog-api-2.4.1.jar
@@ -133,8 +153,8 @@ legacy - 18022 sha256:41aa... lib/legacy.jar
   digest is not its name is deleted and fetched again.
 - **Every build checks every jar** against its lock line before the jar
   reaches a class path. A mismatch is an error naming the jar and both
-  digests. A dependency in `siesta.toml` with no lock line is an error
-  that says to run `siestac add`.
+  digests. A dependency in `siesta.toml` with no lock line, or whose lock
+  line names another path, is an error that says to run `siestac add`.
 - **Repositories** are named by `repos = ["https://..."]`, with the public
   Maven repository as the default, and are laid out as
   `group/with/slashes/name/version/name-version.jar`. Only `https` is

@@ -1,0 +1,5 @@
+// The app: a jar dependency (Greet), a directory dependency (Text) and a
+// helper of its own (words.sie), which the tests use too.
+var who = args.length > 0 ? args[0] : "nobody";
+System.out.println(Greet.greet(who));
+System.out.println(Text.shout(join(["lazy", "vm"])));

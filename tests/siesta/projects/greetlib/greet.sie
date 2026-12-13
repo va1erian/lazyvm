@@ -1,0 +1,4 @@
+// Compiled into lib/greet.jar by the harness: a jar dependency.
+String greet(String who) {
+    return "Hello, ${who}";
+}
