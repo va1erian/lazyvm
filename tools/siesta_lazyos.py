@@ -24,8 +24,10 @@ WORK = siesta_test.OUT / "lazyos"
 
 def wanted(tests: list[Path]) -> list[Path]:
     """The tests that can run inside LazyOS."""
-    return [t for t in tests if t.parent.name != "bad"
-            and "// NEEDS: ui" not in t.read_text(encoding="utf-8")[:400]]
+    def runs(t: Path) -> bool:
+        head = t.read_text(encoding="utf-8")[:400]
+        return "// NEEDS: ui" not in head and "// NEEDS: not-lazyos" not in head
+    return [t for t in tests if t.parent.name != "bad" and runs(t)]
 
 
 def jar(tests: list[Path]) -> Path:

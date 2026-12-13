@@ -16,6 +16,7 @@ own classes, so `lazy.*` code written in Java (`lazy.async.Loop.home`) is
 there. A test whose first lines say `// NEEDS: lazyvm` uses LazyVM's natives
 (the loop) and runs on LazyVM only, against a reviewed golden; one saying
 `// NEEDS: ui` drives `lazy.ui` headless and runs on `lazyvm-ui` only.
+`// NEEDS: not-lazyos` keeps a test out of `--lazyos`, as `testlib`'s marker does.
 
 A program of several files is a folder `tests/siesta/<area>/<Name>/`: its
 `<Name>.sie` holds `main` and is given to siestac first, the other `.sie`

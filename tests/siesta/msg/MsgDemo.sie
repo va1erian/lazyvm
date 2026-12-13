@@ -1,4 +1,6 @@
 // NEEDS: lazyvm
+// NEEDS: not-lazyos (its listener crosses an app's interface, and LazyOS lets
+// only its own interfaces carry a channel; SiestaEcho runs there instead)
 // Messenger in Siesta (docs/msg.md): a service that implements the generated
 // server with async methods, and a client that awaits its calls, catches the
 // interface's own exception, passes a listener and subscribes with a trailing

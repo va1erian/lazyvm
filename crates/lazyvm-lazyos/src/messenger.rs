@@ -132,6 +132,13 @@ impl Kernel {
 
 impl Transport for Kernel {
     fn park(&mut self, fd: i32, timeout: Option<Duration>) {
+        // Some requests are answered as they are taken (an unserve, an emit,
+        // a call that failed to start): nothing will ring for those, so the
+        // reactor must not sleep before it posts them.
+        if !self.done.is_empty() {
+            self.rung = Some((Vec::new(), 0));
+            return;
+        }
         let flags = msg::WAIT_CALLS | msg::wait_fd(fd as u32);
         let mut words = self.served.waiting();
         words.extend(self.topics.waiting());
