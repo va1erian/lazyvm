@@ -53,7 +53,21 @@ pub fn resolve(jar: &Path, args: &[Arg]) -> Result<JarLaunch, String> {
             target.display()
         ));
     }
-    launch(&target, &attrs, args[1..].to_vec())
+    launch(&target, &attrs, without_attempt(&args[1..]))
+}
+
+/// The opened jar's arguments: LazyOS's `init` ends every argv it starts with `attempt=<n>`,
+/// its restart count, which is the runner's and means nothing to the jar it runs.
+fn without_attempt(args: &[Arg]) -> Vec<Arg> {
+    let count = |a: &Arg| {
+        let text = String::from_utf16_lossy(a);
+        text.strip_prefix("attempt=")
+            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    };
+    match args.split_last() {
+        Some((last, rest)) if count(last) => rest.to_vec(),
+        _ => args.to_vec(),
+    }
 }
 
 /// The launch of an ordinary jar: its main class, itself as the class path.

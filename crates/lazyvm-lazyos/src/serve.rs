@@ -36,14 +36,20 @@ pub struct Served {
 fn objects(bytes: &[u8], delivered: &[u64], channels: &mut Channels) -> Vec<(ObjectKind, u64)> {
     let kinds =
         ParcelView::parse(bytes).map(|view| view.objects().map(|o| o.kind()).collect::<Vec<_>>());
-    let kinds = kinds.unwrap_or_default();
+    // Without a table that names each handle, none is guessed at (a channel
+    // closed as a buffer would stay open): all are let go.
+    let kinds = match kinds {
+        Ok(kinds) if kinds.len() == delivered.len() => kinds,
+        _ => {
+            for &handle in delivered {
+                let _ = msg::release(handle);
+            }
+            return Vec::new();
+        }
+    };
     delivered
         .iter()
-        .zip(
-            kinds
-                .iter()
-                .chain(std::iter::repeat(&libmessenger::ObjectKind::Buffer)),
-        )
+        .zip(&kinds)
         .map(|(&handle, kind)| match kind {
             libmessenger::ObjectKind::Channel => {
                 channels.adopt(handle);

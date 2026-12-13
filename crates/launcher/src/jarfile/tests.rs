@@ -96,3 +96,20 @@ fn a_runner_refuses_what_it_cannot_run() {
     jar(&odd, &["LazyVM-Run: everything"]);
     assert!(err(resolve(&odd, &[arg(runner.to_string_lossy())])).contains("unknown LazyVM-Run"));
 }
+
+#[test]
+fn an_opened_jar_does_not_get_inits_restart_count() {
+    let d = dir("attempt");
+    let (runner, app) = (d.join("run.jar"), d.join("app.jar"));
+    jar(&runner, &["LazyVM-Run: argument"]);
+    jar(&app, &["Main-Class: demo.App"]);
+    let path = arg(app.to_string_lossy());
+    let j = resolve(&runner, &[path.clone(), arg("attempt=2")]).unwrap_or_else(|e| panic!("{e}"));
+    assert!(j.args.is_empty());
+    // Only a last `attempt=<digits>` is init's: anything else is the program's.
+    let kept = [arg("attempt=x"), arg("attempt=3"), arg("z")];
+    let mut given = vec![path];
+    given.extend(kept.iter().cloned());
+    let j = resolve(&runner, &given).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(j.args, kept);
+}

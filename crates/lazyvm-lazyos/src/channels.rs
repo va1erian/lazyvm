@@ -13,7 +13,7 @@
 use std::collections::HashMap;
 
 use lazyos_sys::msg::{self, parcel};
-use libmessenger::errno::{EAGAIN, EINTR, EMSGSIZE, ENOENT, ENOSPC, EPIPE, ETIMEDOUT};
+use libmessenger::errno::{EAGAIN, EBUSY, EINTR, EMSGSIZE, ENOENT, ENOSPC, EPIPE, ETIMEDOUT};
 use libmessenger::{Object, Parcel, flags};
 use platform::messenger::{Answer, ChannelEvent};
 
@@ -111,9 +111,12 @@ impl Channels {
     }
 
     /// Waits on `channel` under `id`, if a slot is `free` for a received end.
+    /// One listen at a time: a second is refused rather than leave the first
+    /// unanswered.
     pub fn listen(&mut self, id: u64, channel: u64, free: usize, done: &mut Vec<(u64, Answer)>) {
         match self.ends.get_mut(&channel) {
-            Some(end) if end.events || end.listen.is_some() || free > 0 => end.listen = Some(id),
+            Some(end) if end.listen.is_some() => done.push((id, failed(-EBUSY, false))),
+            Some(end) if end.events || free > 0 => end.listen = Some(id),
             Some(_) => done.push((id, failed(-ENOSPC, false))),
             None => done.push((id, failed(-EPIPE, false))),
         }
