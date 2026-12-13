@@ -93,6 +93,12 @@ fn root_keys(p: &mut Project, entries: &[Entry]) -> Result<(), ParseError> {
             "main" => {
                 let main = checked(e, string(e)?, valid_path)?.replace('\\', "/");
                 p.main = main.trim_start_matches("./").to_string();
+                if !inside(&p.main) {
+                    return Err(at(
+                        e.line,
+                        format!("`main` {main:?} is not a file of the project"),
+                    ));
+                }
                 p.main_given = true;
             }
             "vm" => p.vm = checked(e, string(e)?, |v| VMS.contains(&v))?,
@@ -172,6 +178,12 @@ pub fn valid_name(s: &str) -> bool {
 /// A version is one word of a lock line.
 fn valid_version(s: &str) -> bool {
     !s.is_empty() && s != "-" && !s.chars().any(char::is_whitespace)
+}
+
+/// A path that stays in the project: relative, with no `..` step and no
+/// drive, so `main` cannot name a file elsewhere.
+fn inside(path: &str) -> bool {
+    !path.starts_with('/') && !path.contains(':') && path.split('/').all(|step| step != "..")
 }
 
 /// A path: not empty, and no line break (the lock keeps it on one line).

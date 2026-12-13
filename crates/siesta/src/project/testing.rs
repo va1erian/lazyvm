@@ -8,6 +8,7 @@ use std::process::Output;
 
 use super::build::{self, Plan, shown};
 use super::jars::{self, DepJar};
+use super::manifest::valid_name;
 use crate::Source;
 use crate::launch::{main_class, vm_command, write_classes};
 
@@ -30,6 +31,13 @@ pub fn run(filter: &str, lazyrt: &[PathBuf]) -> Result<bool, String> {
         .filter(|n| n.strip_prefix("test/").is_some_and(|f| !f.contains('/')))
         .filter(|n| stem(n).contains(filter))
         .collect();
+    // A test's name is a directory under `build/test`: `...sie` would be `..`.
+    if let Some(bad) = tests.iter().find(|t| !valid_name(stem(t))) {
+        return Err(format!(
+            "{}: a test's name is letters, digits, `.`, `_` and `-`, and does not start with `.`",
+            shown(&node.dir, bad)
+        ));
+    }
     if tests.is_empty() && !filter.is_empty() {
         return Err(format!("no test matches `{filter}`"));
     }
@@ -92,8 +100,14 @@ fn run_one(
     // Classes of an earlier run of this test may no longer be generated.
     let _ = std::fs::remove_dir_all(&out);
     write_classes(&classes, &out)?;
-    let cp = std::env::join_paths(std::iter::once(&out).chain(jars))
-        .map_err(|e| format!("bad class path: {e}"))?;
+    // The app's resources are on the class path as they are in its jar.
+    let res = node.dir.join("res");
+    let cp = std::env::join_paths(
+        std::iter::once(&out)
+            .chain(res.is_dir().then_some(&res))
+            .chain(jars),
+    )
+    .map_err(|e| format!("bad class path: {e}"))?;
     let main = main_class(&sources[0].name, &classes);
     let mut cmd = vm_command(&node.project.vm, &cp, &main, &[]);
     let done = cmd
@@ -103,7 +117,7 @@ fn run_one(
     // Only a missing golden means "no output to compare": one that cannot
     // be read must not turn into a pass.
     let want = match std::fs::read(&golden) {
-        Ok(bytes) => Some(String::from_utf8_lossy(&bytes).into_owned()),
+        Ok(bytes) => Some(bytes),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
         Err(e) => return Err(format!("{}: {e}", golden.display())),
     };
@@ -111,15 +125,31 @@ fn run_one(
 }
 
 /// Line endings are compared as `\n`: a checkout may turn `.out` files
-/// into CRLF, and the VM may print either.
-fn judge(done: &Output, want: Option<&str>) -> Result<(), String> {
-    let got = String::from_utf8_lossy(&done.stdout).replace("\r\n", "\n");
-    let err = String::from_utf8_lossy(&done.stderr);
+/// into CRLF, and the VM may print either. Bytes are compared, not text,
+/// so two different invalid sequences never look the same.
+pub(super) fn judge(done: &Output, want: Option<&[u8]>) -> Result<(), String> {
+    let got = lf(&done.stdout);
+    let shown = String::from_utf8_lossy(&got);
     if !done.status.success() {
-        return Err(format!("exited with {}\n{got}{err}", done.status));
+        let err = String::from_utf8_lossy(&done.stderr);
+        return Err(format!("exited with {}\n{shown}{err}", done.status));
     }
-    match want.map(|w| w.replace("\r\n", "\n")) {
-        Some(w) if w != got => Err(format!("printed\n{got}instead of\n{w}")),
+    match want.map(lf) {
+        Some(w) if w != got => Err(format!(
+            "printed\n{shown}instead of\n{}",
+            String::from_utf8_lossy(&w)
+        )),
         _ => Ok(()),
     }
+}
+
+/// `bytes` with each CR LF as LF.
+fn lf(bytes: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(bytes.len());
+    for (i, &b) in bytes.iter().enumerate() {
+        if b != b'\r' || bytes.get(i + 1) != Some(&b'\n') {
+            out.push(b);
+        }
+    }
+    out
 }

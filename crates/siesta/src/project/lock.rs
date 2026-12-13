@@ -75,7 +75,9 @@ impl Lock {
 }
 
 pub fn parse(text: &str) -> Result<Lock, ParseError> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut lock = Lock::default();
+    let mut names = std::collections::HashSet::new();
     for (i, raw) in text.split('\n').enumerate() {
         let body = raw.strip_suffix('\r').unwrap_or(raw);
         if body.trim().is_empty() || body.starts_with('#') {
@@ -85,7 +87,7 @@ pub fn parse(text: &str) -> Result<Lock, ParseError> {
             line: i + 1,
             message,
         })?;
-        if lock.get(&line.name).is_some() {
+        if !names.insert(line.name.clone()) {
             return Err(ParseError {
                 line: i + 1,
                 message: format!("`{}` is locked twice", line.name),

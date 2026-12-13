@@ -12,11 +12,15 @@ const SERVICES: &str = "META-INF/services/";
 /// Signatures cover their own jar's files only, so they are wrong once jars
 /// are merged; `tools/bundle.py` drops the same names.
 const SIGNATURE_SUFFIXES: [&str; 4] = [".SF", ".RSA", ".DSA", ".EC"];
+/// The most bytes a merged jar may hold. Jar entries inflate, so without a
+/// limit a small hostile jar would exhaust memory instead of being refused.
+const MAX_BYTES: usize = 1 << 30;
 
 #[derive(Default)]
 pub struct Entries {
     /// Each entry's bytes, and where its first copy came from.
     files: BTreeMap<String, (Vec<u8>, String)>,
+    bytes: usize,
 }
 
 impl Entries {
@@ -32,16 +36,26 @@ impl Entries {
         }
         match self.files.get_mut(name) {
             None => {
+                self.bytes = self.bytes.saturating_add(data.len());
                 self.files
                     .insert(name.to_string(), (data, origin.to_string()));
             }
-            Some((have, _)) if name.starts_with(SERVICES) => join_lines(have, &data),
+            Some((have, _)) if name.starts_with(SERVICES) => {
+                let before = have.len();
+                join_lines(have, &data);
+                self.bytes = self.bytes.saturating_add(have.len() - before);
+            }
             Some((have, first)) if is_code(name) && *have != data => {
                 return Err(format!(
                     "{name} is in both {first} and {origin}, and they differ: rename one of them"
                 ));
             }
             Some(_) => {}
+        }
+        if self.bytes > MAX_BYTES {
+            return Err(format!(
+                "{origin}: the jar would hold more than {MAX_BYTES} bytes"
+            ));
         }
         Ok(())
     }
@@ -107,9 +121,12 @@ fn join_lines(have: &mut Vec<u8>, more: &[u8]) {
 }
 
 /// Entries a merged jar never takes: every jar's own manifest (the build
-/// writes one) and signature files.
+/// writes one) and signature files, which sit directly in `META-INF/`. A
+/// deeper name such as `META-INF/services/x.RSA` is an ordinary file.
 fn skipped(name: &str) -> bool {
     let upper = name.to_ascii_uppercase();
     upper == MANIFEST
-        || (upper.starts_with("META-INF/") && SIGNATURE_SUFFIXES.iter().any(|s| upper.ends_with(s)))
+        || upper.strip_prefix("META-INF/").is_some_and(|rest| {
+            !rest.contains('/') && SIGNATURE_SUFFIXES.iter().any(|s| rest.ends_with(s))
+        })
 }

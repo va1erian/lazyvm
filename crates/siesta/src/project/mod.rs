@@ -16,6 +16,8 @@ pub mod toml;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_more;
 
 /// A refused line of `siesta.toml` or `siesta.lock`. Line 0 means the
 /// file as a whole, as for a missing required key.

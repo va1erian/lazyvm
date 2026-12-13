@@ -147,7 +147,7 @@ def check_run(siestac: Path, vm: Path, java: str | None, app: Path) -> str | Non
 def check_tests(siestac: Path, app: Path) -> str | None:
     done = run([str(siestac), "test"], app)
     lines = done.out.splitlines()
-    if done.code != 0 or "ok   words_test" not in lines or "ok   exits" not in lines:
+    if done.code != 0 or any(f"ok   {t}" not in lines for t in ("words_test", "exits", "res_test")):
         return f"siestac test: {done}"
     return None
 
@@ -187,10 +187,22 @@ def check_new(siestac: Path) -> str | None:
         return f"siestac new: {done}"
     fresh = WORK / "fresh"
     ran = run([str(siestac), "run"], fresh)
-    if ran.out != "Hello, Siesta!\n":
+    if ran.code != 0 or ran.out != "Hello, Siesta!\n":
         return f"the new project's run: {ran}"
     tested = run([str(siestac), "test"], fresh)
     return None if tested.code == 0 else f"the new project's test: {tested}"
+
+
+def check_failing_test(siestac: Path) -> str | None:
+    """A test that prints something else than its `.out` fails the command."""
+    golden = WORK / "fresh" / "test" / "smoke.out"
+    good = golden.read_bytes()
+    golden.write_bytes(b"Something else\n")
+    try:
+        done = run([str(siestac), "test"], WORK / "fresh")
+    finally:
+        golden.write_bytes(good)
+    return None if done.code == 1 and "FAIL smoke" in done.out else f"siestac test: {done}"
 
 
 def check_add_writes(siestac: Path) -> str | None:
@@ -252,6 +264,7 @@ def run_all(siestac: Path, vm: Path, java: str | None) -> list[tuple[str, str | 
         ("a filter matching no test refused", lambda: refused(siestac, app, ["test", "nomatch"],
                                                               "no test matches")),
         ("new", lambda: check_new(siestac)),
+        ("a failing test fails the command", lambda: check_failing_test(siestac)),
         ("add writes siesta.toml", lambda: check_add_writes(siestac)),
         ("compile errors name the file", lambda: check_diagnostics(siestac)),
     ]

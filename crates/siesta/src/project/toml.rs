@@ -8,6 +8,8 @@
 //! multi-line strings and arrays, numbers, booleans, dates, inline tables
 //! and dotted keys are refused, not ignored.
 
+use std::collections::HashSet;
+
 use super::ParseError;
 
 /// A value: every value in the subset is a string or a list of strings.
@@ -31,6 +33,8 @@ pub struct Section {
     pub name: String,
     pub line: usize,
     pub entries: Vec<Entry>,
+    /// The keys seen, so a long file is not checked line against line.
+    keys: HashSet<String>,
 }
 
 /// A parsed file: the root table first, then each `[section]` in order.
@@ -46,6 +50,7 @@ pub fn parse(text: &str) -> Result<Doc, ParseError> {
             name: String::new(),
             line: 0,
             entries: Vec::new(),
+            keys: HashSet::new(),
         }],
     };
     for (i, raw) in text.split('\n').enumerate() {
@@ -78,6 +83,7 @@ fn parse_line(doc: &mut Doc, body: &str, line: usize) -> Result<(), String> {
             name,
             line,
             entries: Vec::new(),
+            keys: HashSet::new(),
         });
         return Ok(());
     }
@@ -88,7 +94,7 @@ fn parse_line(doc: &mut Doc, body: &str, line: usize) -> Result<(), String> {
     let value = cur.value()?;
     cur.end_of_line()?;
     let section = doc.sections.last_mut().ok_or("no table")?;
-    if section.entries.iter().any(|e| e.key == key) {
+    if !section.keys.insert(key.clone()) {
         return Err(format!("key `{key}` appears twice"));
     }
     section.entries.push(Entry { key, value, line });
