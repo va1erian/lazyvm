@@ -1,0 +1,17 @@
+// serve.sie's own interface (tools/package_test.py): an app labelled app:os.lazy.packagetest
+// may serve only interfaces of its own domain, under its own app.os.lazy.packagetest names.
+
+service "app.os.lazy.packagetest.store" implements os.lazy.packagetest.store.v1;
+
+/// A store the test app serves.
+interface os.lazy.packagetest.store.v1 {
+    default deadline=2s;
+    /// The value under `key`.
+    method Get(key: String = 1) -> (value: String = 1);
+    /// One change.
+    struct Change { key: String = 1 }
+    /// In the app's own topic tree: no grant.
+    topic "app/os.lazy.packagetest/changed" : Change qos=latest;
+    /// Outside it: a publish grant.
+    topic "session/{session}/shared" : Change qos=latest;
+}

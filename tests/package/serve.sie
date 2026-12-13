@@ -1,11 +1,13 @@
-// A Siesta app for tools/package_test.py: it serves its own interface and publishes one of
-// its topics, reads the clipboard and calls healthd, so its package needs those two
-// interfaces and the topic, and serves app.test.demo.v1 under its own name.
-import app.test.demo.v1.*;
+// A Siesta app for tools/package_test.py: it serves its own interface (store.midl) and
+// publishes both of its topics, reads the clipboard and calls healthd. Its package needs
+// those two interfaces and the topic outside its own tree; packaged under another app id,
+// it is refused, since an app may serve only its own interfaces.
 import lazy.os.Clipboard;
 import os.lazy.healthd.v1.Healthd;
+import os.lazy.packagetest.store.v1.*;
 
-Demo.publish(null);
-DemoTopics.appTestState();
+Store.publish(null);
+StoreTopics.appOsLazyPackagetestChanged();
+StoreTopics.sessionShared("1");
 Clipboard.text();
 Healthd.connect();
