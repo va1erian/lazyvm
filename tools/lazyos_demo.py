@@ -2,11 +2,13 @@
 `lazyvm-ui` (tools/lazyos_ui.py), `lazyrt.jar` and the sample apps' jars, in the checkout's
 default stage, `<LazyOS>/target/lazyvm/stage`:
 
-    bin/lazyvm  bin/lazyvm-ui  lib/lazyrt.jar  lib/lazy-api.jar  apps/writer.jar  apps/notes.jar  tests/
+    bin/lazyvm  bin/lazyvm-ui  lib/lazyrt.jar  lib/lazy-api.jar  apps/writer.jar  apps/notes.jar
+    apps/jarrun.jar  tests/
     packages/org.lazyvm.healthwatch-0.1.0.lzp  packages/org.lazyvm.healthcheck-0.1.0.lzp
 
-LazyOS then packages the jars as the core packages `os.lazy.writerj` and `os.lazy.notesj`
-(`abi = "lazyvm"`), and an image built with `LAZYOS_LAZYVM=1` on the desktop ships them.
+LazyOS then packages the jars as the core packages `os.lazy.writerj`, `os.lazy.notesj` and
+`os.lazy.jarrun` (`abi = "lazyvm"`), and an image built with `LAZYOS_LAZYVM=1` on the desktop
+ships them. `jarrun.jar` is the runner that opens `.jar` files (`samples/jarrun`, docs/os.md).
 S10's gate, healthwatch (Siesta) and its Java client healthcheck, are packaged here by
 LazyOS's `tools/lazyvm/package.py`, grants and all, for a session to install with `pkgctl`
 (`/system/lazyvm/packages/`):
@@ -36,6 +38,8 @@ import size  # noqa: E402
 from common import DIST, ROOT, die  # noqa: E402
 
 APPS = ["writer", "notes"]
+# The manifest line that makes `jarrun.jar` run the jar it is opened with (crates/launcher).
+RUNNER = "LazyVM-Run: argument"
 HEALTH_IDL = ROOT / "samples" / "siesta" / "healthwatch" / "status.midl"
 # (sources, system_name, menu name, category) of the gate's two apps.
 PACKAGES = [
@@ -62,6 +66,7 @@ def stage(lazyos: Path) -> Path:
     """Build everything and lay the stage out; returns it."""
     api = lazy_api.build(lazyos)  # builds lazyrt too
     jars = [sample.build(name, rebuild_lazyrt=False) for name in APPS]
+    jars.append(msg_app.build(ROOT / "samples" / "jarrun", lazyos, [], attributes=(RUNNER,)))
     vm = lazyos_test.build_musl()
     ui = lazyos_ui.build(lazyos)
     out = lazyos.resolve() / "target" / "lazyvm" / "stage"

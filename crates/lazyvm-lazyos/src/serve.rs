@@ -8,8 +8,8 @@
 use std::collections::HashMap;
 
 use lazyos_sys::msg::{self, parcel};
-use libmessenger::{Parcel, ParcelView};
 use libmessenger::errno::{EAGAIN, EEXIST, EINTR, EMSGSIZE, ENOSPC, EPIPE, ETIMEDOUT};
+use libmessenger::{Parcel, ParcelView};
 use platform::messenger::{Answer, Incoming, ObjectKind};
 
 use crate::channels::Channels;
@@ -34,11 +34,16 @@ pub struct Served {
 /// order: each channel end goes to `channels` for Java to claim, and each
 /// buffer is let go, since `lazy.msg` maps none on LazyOS.
 fn objects(bytes: &[u8], delivered: &[u64], channels: &mut Channels) -> Vec<(ObjectKind, u64)> {
-    let kinds = ParcelView::parse(bytes).map(|view| view.objects().map(|o| o.kind()).collect::<Vec<_>>());
+    let kinds =
+        ParcelView::parse(bytes).map(|view| view.objects().map(|o| o.kind()).collect::<Vec<_>>());
     let kinds = kinds.unwrap_or_default();
     delivered
         .iter()
-        .zip(kinds.iter().chain(std::iter::repeat(&libmessenger::ObjectKind::Buffer)))
+        .zip(
+            kinds
+                .iter()
+                .chain(std::iter::repeat(&libmessenger::ObjectKind::Buffer)),
+        )
         .map(|(&handle, kind)| match kind {
             libmessenger::ObjectKind::Channel => {
                 channels.adopt(handle);

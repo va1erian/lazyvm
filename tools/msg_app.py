@@ -60,8 +60,8 @@ def siesta(sources: list[Path], classes: Path, api: Path, work: Path) -> None:
                 (classes / name).write_bytes(z.read(name))
 
 
-def build(folder: Path, lazyos: Path, idl: list[Path]) -> Path:
-    """Build the app in `folder`; returns its jar."""
+def build(folder: Path, lazyos: Path, idl: list[Path], attributes: tuple[str, ...] = ()) -> Path:
+    """Build the app in `folder`, with `attributes` added to its manifest; returns its jar."""
     api = lazy_api.build(lazyos)  # lazyrt and siestac too
     work = BUILD / "msg-app" / folder.name
     idl = sorted(folder.glob("*.midl")) + idl
@@ -75,7 +75,8 @@ def build(folder: Path, lazyos: Path, idl: list[Path]) -> Path:
         javac.compile(java, classes, bootclasspath=DIST / "lazyrt.jar", classpath=[api, classes])
     if not (classes / f"{main}.class").is_file():
         die(f"{folder} has no main class {main}")
-    return lazyrt.write_jar(classes, OUT / f"{folder.name}.jar", main_class=main)
+    return lazyrt.write_jar(classes, OUT / f"{folder.name}.jar", main_class=main,
+                            attributes=attributes)
 
 
 def main() -> None:

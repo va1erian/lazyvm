@@ -29,12 +29,14 @@ def build() -> Path:
     return write_jar(LAZYRT_CLASSES, DIST / "lazyrt.jar")
 
 
-def write_jar(classes: Path, jar: Path, main_class: str | None = None) -> Path:
+def write_jar(classes: Path, jar: Path, main_class: str | None = None,
+              attributes: tuple[str, ...] = ()) -> Path:
     """Zip `classes` into `jar` with fixed timestamps, so the jar is reproducible; `main_class`
-    makes it runnable with `-jar`."""
+    makes it runnable with `-jar`, and `attributes` (`Name: value`) are further manifest lines."""
     jar.parent.mkdir(parents=True, exist_ok=True)
-    # The manifest ends with a blank line: the new header goes before it.
-    manifest = MANIFEST if main_class is None else MANIFEST[:-2] + f"Main-Class: {main_class}" + MANIFEST[-4:]
+    lines = ([f"Main-Class: {main_class}"] if main_class is not None else []) + list(attributes)
+    # The manifest ends with a blank line: the new headers go before it.
+    manifest = MANIFEST[:-2] + "".join(line + "\r\n" for line in lines) + "\r\n"
     with zipfile.ZipFile(jar, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr(zipfile.ZipInfo("META-INF/MANIFEST.MF", (1980, 1, 1, 0, 0, 0)), manifest)
         for path in sorted(classes.rglob("*")):

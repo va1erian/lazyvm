@@ -185,7 +185,8 @@ impl Channels {
                         let _ = msg::release(object);
                     }
                     if result.value != 0 {
-                        let _ = parcel::reply(result.value, &libmessenger::server::bad_request(0, 0));
+                        let _ =
+                            parcel::reply(result.value, &libmessenger::server::bad_request(0, 0));
                     }
                     match parcel {
                         Ok(p) if events && result.value == 0 => Answer::Reply(

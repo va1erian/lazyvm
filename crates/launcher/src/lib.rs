@@ -143,16 +143,20 @@ fn run(mut launch: Launch, bundle: Option<Bundle>, extra: Extra) -> ExitCode {
     if launch.show_version {
         print_version();
     }
-    // `java.class.path` is what the user gave, empty entries included: the jar alone under -jar.
-    let classpath_text = match &launch.jar {
-        Some(jar) => vm::wtf::to_units(jar.as_os_str()),
-        None => launch.classpath_text.clone(),
-    };
+    // `java.class.path` is what the user gave, empty entries included: the jar alone under
+    // -jar (the jar a runner jar runs, `jarfile`).
+    let mut classpath_text = launch.classpath_text.clone();
     if let Some(jar) = &launch.jar {
-        match jarfile::resolve(jar) {
+        match jarfile::resolve(jar, &launch.args) {
             Ok(j) => {
                 launch.main_class = Some(j.main_class.encode_utf16().collect());
+                classpath_text = j
+                    .classpath
+                    .first()
+                    .map(|p| vm::wtf::to_units(p.as_os_str()))
+                    .unwrap_or_default();
                 launch.classpath = j.classpath;
+                launch.args = j.args;
             }
             Err(msg) => {
                 err_line!("{msg}");
