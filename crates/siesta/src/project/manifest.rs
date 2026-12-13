@@ -2,6 +2,8 @@
 //! (siesta-build.md section 2). Unknown keys and sections are errors, so a
 //! misspelt `[dep]` is not silently a project with no dependencies.
 
+use std::collections::HashSet;
+
 use super::ParseError;
 use super::toml::{self, Entry, Value};
 
@@ -68,11 +70,8 @@ pub fn parse(text: &str) -> Result<Project, ParseError> {
             deps.push(dep(e)?);
         }
     }
-    if let Some(d) = p
-        .test_deps
-        .iter()
-        .find(|t| p.deps.iter().any(|d| d.name == t.name))
-    {
+    let names: HashSet<&str> = p.deps.iter().map(|d| d.name.as_str()).collect();
+    if let Some(d) = p.test_deps.iter().find(|t| names.contains(t.name.as_str())) {
         return Err(at(d.line, format!("`{}` is in [deps] already", d.name)));
     }
     // A missing key has no line of its own: line 0 is printed as none.

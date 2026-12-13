@@ -3,7 +3,7 @@
 //! Entries are kept sorted by name and stored with no timestamps, so the
 //! same inputs give the same bytes.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use classfile::jar::Jar;
 
@@ -104,12 +104,13 @@ fn is_code(name: &str) -> bool {
 /// Appends the lines of `more` that `have` lacks, so a service file reached
 /// twice (a diamond of dependencies) lists each provider once.
 fn join_lines(have: &mut Vec<u8>, more: &[u8]) {
+    let trimmed = |l: &[u8]| l.strip_suffix(b"\r").unwrap_or(l).to_vec();
+    // A set, built once: looking through `have` for every line would take
+    // hours on two service files of a few hundred thousand lines.
+    let mut known: HashSet<Vec<u8>> = have.split(|&b| b == b'\n').map(trimmed).collect();
     for line in more.split(|&b| b == b'\n') {
-        let line = line.strip_suffix(b"\r").unwrap_or(line);
-        let known = have
-            .split(|&b| b == b'\n')
-            .any(|l| l.strip_suffix(b"\r").unwrap_or(l) == line);
-        if line.is_empty() || known {
+        let line = &trimmed(line)[..];
+        if line.is_empty() || !known.insert(line.to_vec()) {
             continue;
         }
         if !have.is_empty() && !have.ends_with(b"\n") {

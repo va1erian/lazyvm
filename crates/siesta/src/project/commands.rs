@@ -137,10 +137,15 @@ pub fn add(arg: &str, test: bool) -> Result<ExitCode, String> {
             graph::load(path)?.0.name
         }
     };
+    // Read back before either file is written: a path the lock cannot hold
+    // (a control character in a file name) must not leave a lock no command
+    // can read.
+    let locked = lock.render();
+    lock::parse(&locked).map_err(|e| format!("{arg}: cannot be locked: {}", e.message))?;
     let section = if test { "test-deps" } else { "deps" };
     write_entry(&project, section, &name, &kind)?;
     if matches!(kind, DepKind::Jar(_)) {
-        std::fs::write(lock::FILE, lock.render()).map_err(|e| format!("{}: {e}", lock::FILE))?;
+        std::fs::write(lock::FILE, locked).map_err(|e| format!("{}: {e}", lock::FILE))?;
     }
     println!("{name} = {rel}");
     Ok(ExitCode::SUCCESS)

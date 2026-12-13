@@ -41,6 +41,8 @@ pub struct Section {
 #[derive(Debug)]
 pub struct Doc {
     pub sections: Vec<Section>,
+    /// The section names seen, the root's empty one included.
+    names: HashSet<String>,
 }
 
 pub fn parse(text: &str) -> Result<Doc, ParseError> {
@@ -52,6 +54,7 @@ pub fn parse(text: &str) -> Result<Doc, ParseError> {
             entries: Vec::new(),
             keys: HashSet::new(),
         }],
+        names: HashSet::from([String::new()]),
     };
     for (i, raw) in text.split('\n').enumerate() {
         let line = i + 1;
@@ -76,7 +79,7 @@ fn parse_line(doc: &mut Doc, body: &str, line: usize) -> Result<(), String> {
         cur.skip_ws();
         cur.expect(']', "`]` after the section name")?;
         cur.end_of_line()?;
-        if doc.sections.iter().any(|s| s.name == name) {
+        if !doc.names.insert(name.clone()) {
             return Err(format!("section [{name}] appears twice"));
         }
         doc.sections.push(Section {

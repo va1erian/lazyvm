@@ -48,6 +48,31 @@ fn project_merge_drops_only_signatures_in_meta_inf() {
 }
 
 #[test]
+fn project_long_hostile_files_are_read_in_linear_time() {
+    // Each of these took tens of seconds when duplicates were looked for
+    // line against line; a set makes them instant.
+    let started = std::time::Instant::now();
+    let lines: String = (0..100_000).map(|i| format!("p.P{i}\n")).collect();
+    let mut e = Entries::default();
+    e.add("META-INF/services/x.Y", lines.clone().into_bytes(), "a.jar")
+        .expect("added");
+    let more = lines.replace("p.P", "q.Q") + "p.P7\r\n";
+    e.add("META-INF/services/x.Y", more.into_bytes(), "b.jar")
+        .expect("joined");
+    let joined = e.get("META-INF/services/x.Y").expect("there");
+    assert_eq!(joined.split(|&b| b == b'\n').count(), 200_001);
+    let sections: String = (0..100_000).map(|i| format!("[s{i}]\n")).collect();
+    assert!(manifest::parse(&sections).is_err());
+    let deps: String = (0..100_000).map(|i| format!("d{i} = \"d\"\n")).collect();
+    let both = format!(
+        "name = \"a\"\nversion = \"1\"\n[deps]\n{deps}[test-deps]\n{}",
+        deps.replace("d", "t")
+    );
+    assert!(manifest::parse(&both).is_ok());
+    assert!(started.elapsed().as_secs() < 20, "{:?}", started.elapsed());
+}
+
+#[test]
 fn project_main_stays_in_the_project() {
     for main in [
         "../outside.sie",
