@@ -1,27 +1,20 @@
 // samples/siesta/echo: a Messenger service and its client in Siesta (plan-2 S10-07,
-// docs/msg.md). LazyOS's own os.lazy.echo.v1, served under an app name:
+// docs/msg.md). It serves LazyOS's own os.lazy.echo.v1 and calls it, in one process:
 //
-//   lazyvm -jar echo.jar serve &       serve until a client says "bye"
-//   lazyvm -jar echo.jar hello 3       call it: "hello hello hello"
-//   lazyvm -jar echo.jar               both, in one process
+//   lazyvm -jar echo.jar [text [count]]     prints the text `count` times, then "alive: true"
 //
-// Build it with `python tools/msg_app.py samples/siesta/echo`.
-import java.util.concurrent.CompletableFuture;
+// A command-line sample: an installed app may serve only interfaces of its own domain
+// (docs/os.md), which samples/siesta/healthwatch shows. tests/siesta/msg/SiestaEcho is
+// the same service under test. Build it with `python tools/msg_app.py samples/siesta/echo`.
 import java.util.concurrent.CompletionStage;
-import java.util.concurrent.TimeUnit;
-import lazy.async.Loop;
-import lazy.msg.MessengerException;
 import os.lazy.echo.v1.*;
 
 String NAME = "app.lazyvm.sample.echo";
 
 class Repeater implements EchoServer {
-    public CompletableFuture<Void> bye = new CompletableFuture<>();
-
     async CompletionStage<String> echo(String text, long count) {
         var words = new String[(int) Math.max(1, Math.min(count, 16))];
         java.util.Arrays.fill(words, text);
-        if (text.equals("bye")) bye.complete(null);
         return String.join(" ", words);
     }
 
@@ -34,29 +27,11 @@ class Repeater implements EchoServer {
     }
 }
 
-// Asks the service, waiting up to 10 s for it when it is not up yet (one started beside this).
-async CompletionStage<Void> call(String text, long count) {
-    var echo = os.lazy.echo.v1.Echo.connect(NAME);
-    for (int tries = 0; ; tries++) {
-        try {
-            System.out.println(await echo.echo(text, count));
-            break;
-        } catch (MessengerException e) {
-            if (e.errno() != MessengerException.ENOENT || tries == 100) throw e;
-        }
-        await Loop.delay(100, TimeUnit.MILLISECONDS);  // not up yet (no await inside a catch)
-    }
-    echo.notify(new Event().topic("sample").at(7));
-    System.out.println("alive: ${await echo.ping()}");
-}
-
-var server = new Repeater();
-if (args.length > 0 && !args[0].equals("serve")) {
-    await call(args[0], args.length > 1 ? Long.parseLong(args[1]) : 1);
-} else {
-    var published = os.lazy.echo.v1.Echo.publish(NAME, server);
-    System.out.println("serving ${NAME}");
-    if (args.length == 0) await call("hello", 3);
-    else await server.bye;
-    published.stop();  // a published service keeps the program running until it stops
-}
+var published = os.lazy.echo.v1.Echo.publish(NAME, new Repeater());  // this file is class Echo
+System.out.println("serving ${NAME}");
+var client = os.lazy.echo.v1.Echo.connect(NAME);
+var text = args.length > 0 ? args[0] : "hello";
+System.out.println(await client.echo(text, args.length > 1 ? Long.parseLong(args[1]) : 3));
+client.notify(new Event().topic("sample").at(7));
+System.out.println("alive: ${await client.ping()}");
+published.stop();  // a published service keeps the program running until it stops
