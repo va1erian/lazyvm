@@ -41,6 +41,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import javac  # noqa: E402
 import lazyrt  # noqa: E402
 from common import BUILD, DIST, EXE, LAZYRT_CLASSES, MSG_GEN, ROOT, cargo_build_launcher, die, java_sources, lazyvm_exe  # noqa: E402
+import testlib  # noqa: E402
 from testlib import transcript  # noqa: E402
 
 TESTS = ROOT / "tests" / "siesta"
@@ -76,7 +77,7 @@ def ui_vm() -> Path:
 def msg_classes() -> Path:
     """The generated Messenger classes the msg tests use (tests/msg/gen), compiled once."""
     out = OUT / "msg-gen"
-    javac.compile(java_sources(MSG_GEN), out, bootclasspath=LAZYRT_CLASSES)
+    javac.compile(testlib.api_sources(), out, bootclasspath=LAZYRT_CLASSES)
     return out
 
 

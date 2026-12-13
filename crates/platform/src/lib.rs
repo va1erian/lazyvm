@@ -7,6 +7,7 @@
 pub mod files;
 pub mod messenger;
 pub mod net;
+pub mod os;
 pub mod reactor;
 mod resolver;
 pub mod tcp;

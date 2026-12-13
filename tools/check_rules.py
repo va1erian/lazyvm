@@ -107,32 +107,40 @@ def check_safety(files: list[Path]) -> list[str]:
     return errors
 
 
-# What authors see of Messenger: the API, and the generated classes but their codecs.
-AUTHOR_FACING = ("java/lazyrt/src/lazy/msg/", "tests/msg/gen/")
+# What authors see of Messenger: the API, and the generated classes but their codecs; and
+# `lazy.os`, which must not show the generated Messenger types either (the owner's rule,
+# 2026-12-09: no messenger object reaches a program through it).
+AUTHOR_FACING = ("java/lazyrt/src/lazy/msg/", "tests/msg/gen/", "java/lazyapi/src/lazy/os/")
 MEMBER = re.compile(r"^\s*(public|protected|default)\s")
-IMPORT = re.compile(r"^import\s+(lazy\.internal\.[\w.]+?)(\.\*)?;")
 INTERNAL = ROOT / "java" / "lazyrt" / "src"
+# Each hidden package root, with the sources its wildcard imports expand from.
+RUNTIME = {"lazy.internal": INTERNAL}
+MESSENGER = {**RUNTIME, "os.lazy": ROOT / "tests" / "msg" / "gen"}
 
 
-def internal_names(text: str, local: set[str]) -> set[str]:
-    """The simple names a file imports from lazy.internal, wildcards expanded. A type of the
-    file's own package (`local`) shadows a wildcard import (JLS 6.4.1), so it is not one."""
+def hidden_names(text: str, local: set[str], roots: dict[str, Path]) -> set[str]:
+    """The simple names a file imports from the packages under `roots`, wildcards expanded. A
+    type of the file's own package (`local`) shadows a wildcard import (JLS 6.4.1)."""
+    prefixes = "|".join(re.escape(p) for p in roots)
     names = set()
     for line in text.splitlines():
-        m = IMPORT.match(line)
-        if m and m.group(2):
-            names |= {f.stem for f in (INTERNAL / m.group(1).replace(".", "/")).glob("*.java")} - local
+        m = re.match(r"^import\s+((" + prefixes + r")\.[\w.]+?)(\.\*)?;", line)
+        if m and m.group(3):
+            source = roots[m.group(2)] / m.group(1).replace(".", "/")
+            names |= {f.stem for f in source.glob("*.java")} - local
         elif m:
             names.add(m.group(1).rsplit(".", 1)[1])
     return names
 
 
-def leaks(path: Path) -> list[int]:
-    """The lines (from 1) of the Java source `path` whose author-facing signature names a
-    lazy.internal type, by its qualified or its imported simple name."""
+def leaks(path: Path, roots: dict[str, Path] = RUNTIME) -> list[int]:
+    """The lines (from 1) of the Java source `path` whose author-facing signature names a type
+    of a package under `roots`, by its qualified or its imported simple name."""
     text = path.read_text(encoding="utf-8")
     local = {p.stem for p in path.parent.glob("*.java")}
-    hidden = re.compile(r"\blazy\.internal\b|\b(" + "|".join(sorted(internal_names(text, local)) or ["$^"]) + r")\b")
+    qualified = "|".join(re.escape(p) for p in roots)
+    simple = "|".join(sorted(hidden_names(text, local, roots)) or ["$^"])
+    hidden = re.compile(r"\b(" + qualified + r")\b|\b(" + simple + r")\b")
     lines = text.splitlines()
     found = []
     # One entry per open brace: whether it opened a public interface's body, where a member
@@ -170,8 +178,9 @@ def check_author_facing(files: list[Path]) -> list[str]:
         rel = path.relative_to(ROOT).as_posix()
         if path.suffix != ".java" or not rel.startswith(AUTHOR_FACING) or path.stem.endswith("Codec"):
             continue
-        for line in leaks(path):
-            errors.append(f"{rel}:{line}: an author-facing signature names a lazy.internal type")
+        roots = MESSENGER if rel.startswith("java/lazyapi/") else RUNTIME
+        for line in leaks(path, roots):
+            errors.append(f"{rel}:{line}: an author-facing signature names a {' or '.join(roots)} type")
     return errors
 
 

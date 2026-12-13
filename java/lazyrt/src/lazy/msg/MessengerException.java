@@ -13,7 +13,7 @@ public class MessengerException extends IOException {
     public static final int EPERM = Errno.EPERM, ENOENT = Errno.ENOENT, EIO = Errno.EIO,
             EACCES = Errno.EACCES, EEXIST = Errno.EEXIST, EINVAL = Errno.EINVAL,
             EPIPE = Errno.EPIPE, ENOSYS = Errno.ENOSYS, EBADMSG = Errno.EBADMSG,
-            ETIMEDOUT = Errno.ETIMEDOUT, ECANCELED = Errno.ECANCELED;
+            ETIMEDOUT = Errno.ETIMEDOUT, ECANCELED = Errno.ECANCELED, EMSGSIZE = Errno.EMSGSIZE;
 
     private final String where, sentence, domain, hint, docs;
     private final int code;

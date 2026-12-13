@@ -1,0 +1,10 @@
+refused: no home folder: HOME is not set
+refused: no home folder: HOME is not set
+temp: /tmp
+an empty clipboard: []
+pasted: héllo from LazyVM
+a large copy: EMSGSIZE true
+still pasted: héllo from LazyVM
+type: text/plain
+opened: os.lazy.editor (text/plain, not launched)
+traced

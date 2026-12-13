@@ -29,6 +29,14 @@ const HOST: UiHost = UiHost { desktop, error_box };
 
 fn main() -> ExitCode {
     platform::messenger::install(messenger::factory);
+    // The well-known paths `lazy.os` reports, defined once in LazyOS (`libs/fhs`, through
+    // `xui-app`, since LazyOS's root workspace cannot be loaded from here).
+    platform::os::install(platform::os::Layout {
+        console: xui_app::fhs::dev::CONSOLE,
+        temp: xui_app::fhs::mount::TMP,
+        app_data: xui_app::fhs::state::APP_DATA_DIR,
+        desktop: xui_app::fhs::state::DESKTOP_DIR,
+    });
     launcher::main(&[|vm| natives_ui::register(vm, HOST)])
 }
 

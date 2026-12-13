@@ -1,0 +1,11 @@
+// A Siesta app for tools/package_test.py: it serves its own interface and publishes one of
+// its topics, reads the clipboard and calls healthd, so its package needs those two
+// interfaces and the topic, and serves app.test.demo.v1 under its own name.
+import app.test.demo.v1.*;
+import lazy.os.Clipboard;
+import os.lazy.healthd.v1.Healthd;
+
+Demo.publish(null);
+DemoTopics.appTestState();
+Clipboard.text();
+Healthd.connect();

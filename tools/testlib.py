@@ -37,7 +37,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 UI_NEEDS = ("ui", "msg", "lazyos-msg")
 import javac  # noqa: E402
 import lazyrt  # noqa: E402
-from common import DIST, EXE, LAZYRT_CLASSES, MSG_GEN, ROOT, TESTS_CLASSES, TESTS_SRC, die, java_sources  # noqa: E402
+from common import DIST, EXE, LAZYAPI_SRC, LAZYRT_CLASSES, MSG_GEN, ROOT, TESTS_CLASSES, TESTS_SRC, die, java_sources  # noqa: E402
 
 DEFAULT_TIMEOUT = 60
 TIMEOUT_MARK = "--- timeout"
@@ -119,8 +119,14 @@ def build(tests: list[Test], rebuild_lazyrt: bool = True) -> None:
         lazyrt.build()
     compile_siesta()
     javac.compile([t.source for t in tests], TESTS_CLASSES, bootclasspath=LAZYRT_CLASSES,
-                  classpath=[TESTS_CLASSES], sourcepath=[TESTS_SRC, MSG_GEN])
+                  classpath=[TESTS_CLASSES], sourcepath=[TESTS_SRC, MSG_GEN, LAZYAPI_SRC])
     copy_resources()
+
+
+def api_sources() -> list[Path]:
+    """What lazy-api.jar holds, for the tests: the generated classes of the IDLs they use
+    (tests/msg/gen) and `lazy.os`."""
+    return java_sources(MSG_GEN) + java_sources(LAZYAPI_SRC)
 
 
 def compile_siesta() -> None:
@@ -130,7 +136,7 @@ def compile_siesta() -> None:
     sources = sorted(TESTS_SRC.rglob("*.sie"))
     if not sources:
         return
-    javac.compile(java_sources(MSG_GEN), TESTS_CLASSES, bootclasspath=LAZYRT_CLASSES)
+    javac.compile(api_sources(), TESTS_CLASSES, bootclasspath=LAZYRT_CLASSES)
     if subprocess.run(["cargo", "build", "-q", "-p", "siesta"]).returncode != 0:
         die("cargo build -p siesta failed")
     siestac = ROOT / "target" / "debug" / f"siestac{EXE}"

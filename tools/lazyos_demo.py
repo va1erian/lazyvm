@@ -2,7 +2,7 @@
 `lazyvm-ui` (tools/lazyos_ui.py), `lazyrt.jar` and the sample apps' jars, in the checkout's
 default stage, `<LazyOS>/target/lazyvm/stage`:
 
-    bin/lazyvm  bin/lazyvm-ui  lib/lazyrt.jar  apps/writer.jar  apps/notes.jar  tests/
+    bin/lazyvm  bin/lazyvm-ui  lib/lazyrt.jar  lib/lazy-api.jar  apps/writer.jar  apps/notes.jar  tests/
 
 LazyOS then packages the jars as the core packages `os.lazy.writerj` and `os.lazy.notesj`
 (`abi = "lazyvm"`), and an image built with `LAZYOS_LAZYVM=1` on the desktop ships them:
@@ -22,9 +22,9 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import lazy_api  # noqa: E402
 import lazyos_test  # noqa: E402
 import lazyos_ui  # noqa: E402
-import lazyrt  # noqa: E402
 import sample  # noqa: E402
 import size  # noqa: E402
 from common import DIST, die  # noqa: E402
@@ -34,7 +34,7 @@ APPS = ["writer", "notes"]
 
 def stage(lazyos: Path) -> Path:
     """Build everything and lay the stage out; returns it."""
-    lazyrt.build()
+    api = lazy_api.build(lazyos)  # builds lazyrt too
     jars = [sample.build(name, rebuild_lazyrt=False) for name in APPS]
     vm = lazyos_test.build_musl()
     ui = lazyos_ui.build(lazyos)
@@ -46,6 +46,8 @@ def stage(lazyos: Path) -> Path:
         # As shipped: without the debug info the release profile keeps.
         (out / "bin" / name).write_bytes(size.shipped_binary(built))
     shutil.copyfile(DIST / "lazyrt.jar", out / "lib" / "lazyrt.jar")
+    # Beside lazyrt.jar, so the launcher puts it on every program's path (docs/os.md).
+    shutil.copyfile(api, out / "lib" / api.name)
     for jar in jars:
         shutil.copyfile(jar, out / "apps" / jar.name)
     return out
