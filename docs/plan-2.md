@@ -388,12 +388,15 @@ Not done: channel objects on LazyOS, the cross-language `ServeEcho`,
       returns a `Published`; `Peer`, `Registration`, `Buffer` and `Caller`'s
       constructor left the API; `tools/check_rules.py` keeps `lazy.internal`
       types out of every author-facing signature.
-- [ ] S10-04 `lazy.os`: well-known paths, notifications (`os.lazy.notify.v1`
+- [x] S10-04 `lazy.os`: well-known paths, notifications (`os.lazy.notify.v1`
       through the generated client), the clipboard, `mimed` open-with, and
       `Trace.pass`.
       Check: `tests/java/lazy/os/*` on LazyOS.
       Needs: S10-02 (S10-03 for notification events).
-- [ ] S10-05 Packaging (LazyOS repo, LOS-04): the `LAZYOS_LAZYVM` build
+      Done (2026-12-13): `Local` and `Services` pass inside LazyOS, and the
+      gate's apps use notifications, `Trace.pass` and the paths on the
+      desktop. Opening a file with another app goes through `mimed`.
+- [x] S10-05 Packaging (LazyOS repo, LOS-04): the `LAZYOS_LAZYVM` build
       switch, a core package carrying `lazyvm`, `lazyrt.jar` and
       `lazy-api.jar`, a `.jar` MIME type that opens with LazyVM, and
       `tools/lazyvm/package.py --jar app.jar --out app.lzp`, which writes the
@@ -403,6 +406,19 @@ Not done: channel objects on LazyOS, the cross-language `ServeEcho`,
       Check: LazyOS `run_demo.py --lazyvm` boots and launches `samples/notes`
       from the launcher, with a screenshot; a `package.py` test finds the grants
       of a Java and a Siesta jar; the PR reports `lazy-api.jar`'s size.
+      Done (2026-12-13), with these deviations: the runtime (`lazyvm`,
+      `lazyvm-ui`, `lazyrt.jar`, `lazy-api.jar`) is staged into the image's
+      `/system/lazyvm` by `LAZYOS_LAZYVM` rather than shipped as a package,
+      since every app needs it and none may replace it; and `.jar` files open
+      with a runner package, `os.lazy.jarrun` ("Run with LazyVM"), whose jar
+      says `LazyVM-Run: argument`, so `lazyvm-ui` runs the opened jar under
+      the runner's label with only a window, the pointer and the keyboard.
+      Evidence: LazyOS's `tools/screenshot/examples/lazyvm_s10.json` session
+      launches Notes from the start menu and opens a `.jar` through `mimed`
+      (screenshots read); LazyOS's `tools/lazyvm/test_package.py` and
+      LazyVM's `tools/package_test.py` find the grants of Java and Siesta
+      jars; the GUI launcher's LazyVM switch is LOS-02's
+      (`test_catalog_lazyvm.py`). `lazy-api.jar` is 726,847 bytes.
 - [x] S10-06 Topics (msg.md section 6): `Topic`, `TopicFilter`, `subscribe`
       on the broker's doorbell, `publish`, retained values, QoS, decode
       failures skipped, closing with `Ui.run`.
@@ -424,11 +440,26 @@ Not done: channel objects on LazyOS, the cross-language `ServeEcho`,
       Check: `tools/siesta_test.py --filter msg` on Windows and LazyOS; the
       Writer prints to `os.lazy.print` on LazyOS, with a screenshot.
       Needs: S10-03, S10-06, S16-08.
+      Status (2026-12-13): the class path and `samples/siesta/echo` are done;
+      `siesta_test --filter msg` passes on Windows, and inside LazyOS
+      `SiestaEcho` passes (`MsgDemo` is `not-lazyos`, as `Events` is: its
+      listener crosses an app's interface). Open until S16-08's Writer
+      exists: its printing, and the theme, which LazyOS announces on
+      confd's `system/confd/changed/sys/ui/theme`.
 
 Gate: `samples/siesta/healthwatch`, written in Siesta, subscribes to
 `system/health/+`, shows it in a `lazy.ui` list, posts a notification on
 errors and serves `app.healthwatch.status`, which a Java client queries, on
 LazyOS.
+Gate passed (2026-12-13) in LazyOS's `lazyvm_s10.json` desktop session:
+Health watch lists the services, posts "gate is down" when a service is
+reported down, and Health check (Java) queries it ("23 services, 1 not ok:
+gate") and posts its own notification; screenshots read. Deviation awaiting
+the owner: the service is `app.org.lazyvm.healthwatch.status`, because LazyOS
+lets an app serve only names under its own id. Fixed on the way: the shell
+now finds an app installed after login whose calls come from another thread,
+and an idle Messenger app no longer takes a core (the reactor drains its
+waker, and a park with answers waiting does not sleep).
 
 ## S12. Explore: AWT on xui
 
@@ -769,4 +800,5 @@ These land in the LazyOS repo. Read its `AGENTS.md` and
       grant and launcher entry for `lazyvm-ui` apps (like any xui app), plus
       a `--lazyvm-ui` demo.
 - [ ] LOS-03 `midlc --java` and `lazy-api.jar` (S10-01).
-- [ ] LOS-04 The core package, MIME type and app packaging (S10-05).
+- [x] LOS-04 The core package, MIME type and app packaging (S10-05); the
+      runtime is staged rather than packaged, see S10-05.
