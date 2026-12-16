@@ -559,6 +559,12 @@ Goal: blocking `java.net`, non-blocking `java.nio.channels`, and TLS and HTTP
 for both `java.net` and `lazy.net`, on the S7-01 socket layer. Deferred from
 S7, which ships only the `lazy.net` async TCP API.
 
+TLS and `lazy.net.Http` (S15-04, S15-05) sit on `lazy.net.Connection` alone
+and need none of S15-01 to S15-03: rustls only transforms bytes, so it runs
+inside the platform `Conn` on the reactor. They can be done first, which is
+what `siestac`'s repositories (S17-05) wait for. Only `HttpURLConnection`
+(S15-06) needs `java.net`.
+
 - [ ] S15-01 The rest of the platform sockets: UDP, blocking calls on the
       S7-01 layer, socket options and timeouts.
       Check: `cargo test -p platform net::udp` and `net::blocking`; LazyOS `tools/lazyos_test.py --net` (from S7-01).
@@ -573,16 +579,27 @@ S7, which ships only the `lazy.net` async TCP API.
       `DatagramChannel` and `Selector` over the reactor;
       `AsynchronousSocketChannel` with `Future` and `CompletionHandler`.
       Check: `tests/java/net/SelectorEcho`, `AsyncChannelEcho`.
-- [ ] S15-04 TLS through rustls, with nettls's MIT pure-Rust `crypto` provider
-      on both platforms (no `ring`/`aws-lc`). Roots come from the Mozilla bundle
-      at the LazyOS well-known path, and on Windows from a bundled copy. There
-      is no "trust all" switch. Exposed as `lazy.net.Tls.wrap(connection, host)`
-      and as `https` in `HttpURLConnection`.
-      Check: `tests/java/lazy/net/TlsLocal` against a local test server with a test CA (both).
-- [ ] S15-05 HTTP: `HttpURLConnection` (HTTP/1.1, chunked, redirects,
-      keep-alive) and `lazy.net.Http.get/post` → `CompletionStage<Response>`
-      with streaming bodies.
-      Check: `tests/java/lazy/net/HttpLocal` against `tools/test_http_server.py`; `tests/java/net/HttpUrlConn`.
+- [ ] S15-04 TLS through rustls and LazyOS's MIT `nettls-crypto` provider
+      (a git dependency pinned like xui; no `ring`/`aws-lc`), inside the
+      platform `Conn`, with the rustls glue written fresh (LazyOS's
+      `nettls/src` and `lazyhttps` are GPL). Certificates are checked as
+      decisions.md D16 says: by Windows through `rustls-platform-verifier`,
+      and on LazyOS against its bundle at the `libs/fhs` path. There is no
+      "trust all" switch. Exposed as `lazy.net.Tls.wrap(connection, host)` →
+      `CompletionStage<Connection>`. The PR states the size it adds on both
+      platforms (a probe measured about 375 KB gzipped on Windows, D16).
+      Check: `tests/java/lazy/net/TlsLocal` against a local test server with a test CA: a handshake, a wrong host and an expired certificate refused (both).
+      Needs: S7-01.
+- [ ] S15-05 `lazy.net.Http.get/post` → `CompletionStage<Response>` over
+      `Tcp` and `Tls.wrap`: HTTP/1.1, `Content-Length` and chunked bodies,
+      redirects (never from `https` to `http`), a body size cap, streaming
+      bodies.
+      Check: `tests/java/lazy/net/HttpLocal` against `tools/test_http_server.py` (both).
+      Needs: S15-04.
+- [ ] S15-06 `HttpURLConnection` (HTTP/1.1, chunked, redirects, keep-alive)
+      for `http` and `https`, sharing S15-05's protocol code.
+      Check: `tests/java/net/HttpUrlConn`.
+      Needs: S15-02, S15-04, S15-05.
 
 Gate: `samples/fetch` downloads a page over HTTPS with `lazy.net.Http` and
 prints its status and size on both platforms (manual live run, recorded in the PR).
@@ -768,7 +785,7 @@ started, and nothing is decided until the owner answers its section 9.
       `tools/test_http_server.py` with a test CA: a jar is fetched, stored and
       locked; a wrong digest, a cut-off body and an `http` URL are refused
       (both).
-      Needs: S15-04, S15-05, S17-02; LOS-05 for LazyOS.
+      Needs: S15-04, S15-05 (not the rest of S15), S17-02; LOS-05 for LazyOS.
 
 Gate: `samples/siesta/writer` is built and bundled into one executable by
 `siestac bundle` alone, on Windows, and built by `siestac build` inside LazyOS.
