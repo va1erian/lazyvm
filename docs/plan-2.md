@@ -562,8 +562,9 @@ S7, which ships only the `lazy.net` async TCP API.
 TLS and `lazy.net.Http` (S15-04, S15-05) sit on `lazy.net.Connection` alone
 and need none of S15-01 to S15-03: rustls only transforms bytes, so it runs
 inside the platform `Conn` on the reactor. They can be done first, which is
-what `siestac`'s repositories (S17-05) wait for. Only `HttpURLConnection`
-(S15-06) needs `java.net`.
+what `siestac`'s repositories (S17-05) wait for, so S15-04 and S15-05 may
+be done before S15-01 to S15-03. Only `HttpURLConnection` (S15-06) needs
+`java.net`.
 
 - [ ] S15-01 The rest of the platform sockets: UDP, blocking calls on the
       S7-01 layer, socket options and timeouts.
@@ -580,22 +581,21 @@ what `siestac`'s repositories (S17-05) wait for. Only `HttpURLConnection`
       `AsynchronousSocketChannel` with `Future` and `CompletionHandler`.
       Check: `tests/java/net/SelectorEcho`, `AsyncChannelEcho`.
 - [ ] S15-04 TLS through rustls and LazyOS's MIT `nettls-crypto` provider
-      (a git dependency pinned like xui; no `ring`/`aws-lc`), inside the
+      (pinned from LazyOS or copied, D16; no `ring`/`aws-lc`), inside the
       platform `Conn`, with the rustls glue written fresh (LazyOS's
       `nettls/src` and `lazyhttps` are GPL). Certificates are checked as
       decisions.md D16 says: by Windows through `rustls-platform-verifier`,
-      and on LazyOS against its bundle at the `libs/fhs` path. There is no
+      and on LazyOS against its bundle at the Linux-convention path. There is no
       "trust all" switch. Exposed as `lazy.net.Tls.wrap(connection, host)` →
       `CompletionStage<Connection>`. The PR states the size it adds on both
       platforms (a probe measured about 375 KB gzipped on Windows, D16).
-      Check: `tests/java/lazy/net/TlsLocal` against a local test server with a test CA: a handshake, a wrong host and an expired certificate refused (both).
+      Check: `tests/java/lazy/net/TlsLocal` against a local test server with a test CA added as an extra root (D16): a handshake, a wrong host and an expired certificate refused (both); `python tools/licenses.py`; `python tools/size.py` (both).
       Needs: S7-01.
 - [ ] S15-05 `lazy.net.Http.get/post` → `CompletionStage<Response>` over
       `Tcp` and `Tls.wrap`: HTTP/1.1, `Content-Length` and chunked bodies,
       redirects (never from `https` to `http`), a body size cap, streaming
       bodies.
       Check: `tests/java/lazy/net/HttpLocal` against `tools/test_http_server.py` (both).
-      Needs: S15-04.
 - [ ] S15-06 `HttpURLConnection` (HTTP/1.1, chunked, redirects, keep-alive)
       for `http` and `https`, sharing S15-05's protocol code.
       Check: `tests/java/net/HttpUrlConn`.

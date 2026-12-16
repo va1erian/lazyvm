@@ -266,7 +266,7 @@ added to `lazyvm` or `lazyrt`, so D14 should be untouched.
    beyond `classfile`, brings several crates that each need a
    `THIRD_PARTY.md` row, and changes siesta.md section 9.
 4. Fetching through a Siesta program on `lazyvm` ties repositories to
-   S15-04 and S15-05, two items rather than the whole stage. Accept the wait, or allow a system downloader (`curl`, LazyOS's
-   `fetch`) in the meantime, given that the digest check does not depend
-   on the transport?
+   S15-04 and S15-05, two items rather than the whole stage. Accept the
+   wait, or allow a system downloader (`curl`, LazyOS's `fetch`) in the
+   meantime, given that the digest check does not depend on the transport?
 5. Should `tools/bundle.py` remain as a caller of the Rust writer, or go?

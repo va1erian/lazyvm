@@ -359,10 +359,14 @@ here, and a regex golden (`RegexLimitsSizes`, "nesting 20000") needs an overflow
 
 S15-04 uses rustls with LazyOS's `nettls-crypto` provider (pure-Rust
 RustCrypto crates, MIT), taken as a git dependency pinned to a LazyOS
-revision, as `xui-bind` takes xui. Only that crate is reused: LazyOS's
-`nettls/src` and `lazyhttps` are GPL-3.0, so the rustls glue in
-`crates/platform` is written fresh. `ring` appears in `nettls-crypto`'s
-graph only as a test dependency and is never linked.
+revision, as `xui-bind` takes xui. That fetches the whole LazyOS
+repository (about 590 MB) on a cold build for one 1,400-line crate, so
+S15-04 may instead keep a copy of it with its licence; its PR decides.
+Only that crate is reused: LazyOS's `nettls/src` and `lazyhttps` are
+GPL-3.0, so the rustls glue in `crates/platform` is written fresh. `ring`
+shows in `Cargo.lock` as an optional dependency of `rustls-webpki` whose
+feature is never enabled: it is not built or linked, and
+`cargo tree -e normal,build` does not list it.
 
 Certificates are checked against the platform's trust:
 
@@ -373,10 +377,16 @@ Certificates are checked against the platform's trust:
   example.com. A bundled copy (`webpki-root-certs`) is out: its licence is
   CDLA-Permissive-2.0, which D2 does not allow, and it would cost about
   90 KB more.
-- **LazyOS:** the CA bundle LazyOS already ships at its `libs/fhs` path,
-  read at start-up into a rustls root list.
+- **LazyOS:** the CA bundle LazyOS already ships, read at start-up into a
+  rustls root list from `/etc/ssl/certs/ca-certificates.crt`, where Linux
+  programs find it by convention and LazyOS serves it to them. That is a
+  Linux path, not a LazyOS one (os.md writes none in LazyVM), so the plain
+  `lazyvm` that `siestac` runs finds it with no layout installed.
 
-There is no switch that trusts everything.
+There is no switch that trusts everything. A test reaches its own CA by
+adding it as an extra root (`Verifier::new_with_extra_roots` on Windows, one
+more entry in the root list on LazyOS), named by a `lazy.internal` test
+hook: that adds one trusted root and turns no check off.
 
 **Cost** (December 2026, a probe on Windows doing one HTTPS GET with
 lazyvm's release profile, gzip -9, against the same probe without TLS):
