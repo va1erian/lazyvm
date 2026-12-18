@@ -175,7 +175,10 @@ legacy - 18022 sha256:41aa... lib/legacy.jar
   carries as text and runs it on `lazyvm`; that program downloads one URL
   to a file with `lazy.net.Http` (S15-05). `siestac` then checks the size
   and digest itself. So fetching needs S15-04 and S15-05, which are not
-  done; until then `add` takes jar files only (section 7).
+  done; until then `add` takes jar files only (section 7). Both sit on
+  `lazy.net.Connection` (S7) and need none of `java.net`, channels or
+  `HttpURLConnection`, so they can come before the rest of S15
+  (decisions.md D16 has the measured cost).
 - **First use.** `add` records the digest of what it downloaded over TLS.
   `add --sha256 <hex>` pins a digest obtained elsewhere instead.
 - **SHA-256** is written in `crates/siesta` from FIPS 180-4, about 100
@@ -237,7 +240,8 @@ added to `lazyvm` or `lazyrt`, so D14 should be untouched.
    command line and needs nothing that is not done.
 2. **Bundling in Rust** (S17-03).
 3. **The missing-class report** (S17-04).
-4. **Repositories** (S17-05), once S15-04 and S15-05 are done.
+4. **Repositories** (S17-05), once S15-04 (TLS) and S15-05
+   (`lazy.net.Http`) are done; the rest of S15 is not needed.
 
 ## 8. Considered and left out
 
@@ -261,8 +265,8 @@ added to `lazyvm` or `lazyrt`, so D14 should be untouched.
    is the usual advice for a hash, but it is `siestac`'s first dependency
    beyond `classfile`, brings several crates that each need a
    `THIRD_PARTY.md` row, and changes siesta.md section 9.
-4. Fetching through a Siesta program on `lazyvm` ties repositories to S15.
-   Accept the wait, or allow a system downloader (`curl`, LazyOS's
-   `fetch`) in the meantime, given that the digest check does not depend
-   on the transport?
+4. Fetching through a Siesta program on `lazyvm` ties repositories to
+   S15-04 and S15-05, two items rather than the whole stage. Accept the
+   wait, or allow a system downloader (`curl`, LazyOS's `fetch`) in the
+   meantime, given that the digest check does not depend on the transport?
 5. Should `tools/bundle.py` remain as a caller of the Rust writer, or go?

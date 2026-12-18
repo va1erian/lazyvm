@@ -354,3 +354,42 @@ here, and a regex golden (`RegexLimitsSizes`, "nesting 20000") needs an overflow
 - **`-Xss<size>`** sets the limit at 16384 frames per MiB, between 256 and 1048576 frames.
   So `-Xss1m` is the default, as on the oracle: interpreted, its depth with `-Xss1m` is
   the depth with no flag (10450 for a small method), and 2m and 512k double and halve it.
+
+## D16. TLS: rustls, its crypto, and whose certificates (default)
+
+S15-04 uses rustls with LazyOS's `nettls-crypto` provider (pure-Rust
+RustCrypto crates, MIT), taken as a git dependency pinned to a LazyOS
+revision, as `xui-bind` takes xui. That fetches the whole LazyOS
+repository (about 590 MB) on a cold build for one 1,400-line crate, so
+S15-04 may instead keep a copy of it with its licence; its PR decides.
+Only that crate is reused: LazyOS's `nettls/src` and `lazyhttps` are
+GPL-3.0, so the rustls glue in `crates/platform` is written fresh. `ring`
+shows in `Cargo.lock` as an optional dependency of `rustls-webpki` whose
+feature is never enabled: it is not built or linked, and
+`cargo tree -e normal,build` does not list it.
+
+Certificates are checked against the platform's trust:
+
+- **Windows:** `rustls-platform-verifier` (MIT OR Apache-2.0) hands the chain
+  to Windows. Reading the store into a rustls root list
+  (`rustls-native-certs`) does not work: Windows installs roots only when a
+  chain first needs one, so the snapshot held 57 roots and refused
+  example.com. A bundled copy (`webpki-root-certs`) is out: its licence is
+  CDLA-Permissive-2.0, which D2 does not allow, and it would cost about
+  90 KB more.
+- **LazyOS:** the CA bundle LazyOS already ships, read at start-up into a
+  rustls root list from `/etc/ssl/certs/ca-certificates.crt`, where Linux
+  programs find it by convention and LazyOS serves it to them. That is a
+  Linux path, not a LazyOS one (os.md writes none in LazyVM), so the plain
+  `lazyvm` that `siestac` runs finds it with no layout installed.
+
+There is no switch that trusts everything. A test reaches its own CA by
+adding it as an extra root (`Verifier::new_with_extra_roots` on Windows, one
+more entry in the root list on LazyOS), named by a `lazy.internal` test
+hook: that adds one trusted root and turns no check off.
+
+**Cost** (December 2026, a probe on Windows doing one HTTPS GET with
+lazyvm's release profile, gzip -9, against the same probe without TLS):
+rustls and the provider add about 404 KB; with the Windows verifier
+about 375 KB, which would take the D14 sum from 66 % to about 76 %. The
+musl build was not measured; S15-04's PR measures both.
